@@ -118,7 +118,7 @@ any player that shows a real Skip Intro / Skip Credits button works.
 Saltum runs only on the sites listed above and the ones you add, and only
 looks for skip buttons there. It makes no network requests at all and keeps
 only your settings and its counters, in the userscript manager's storage.
-The source is all here: about fifteen hundred lines of plain JavaScript
+The source is all here: about sixteen hundred lines of plain JavaScript
 with no dependencies.
 
 ## The browser extension

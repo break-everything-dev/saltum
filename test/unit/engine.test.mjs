@@ -602,3 +602,153 @@ test('only mutations that can reveal a button trigger a scan', () => {
   assert.equal(t.engine.isRelevant(rec(doc.querySelector('button'))), true);
   assert.equal(t.engine.isRelevant(rec(doc.querySelector('.bar'), 'childList')), true, 'new nodes always count');
 });
+
+// ---------- Crunchyroll: stuck at the very end after Skip Credits ----------
+
+/**
+ * A Crunchyroll player: a 24-minute video, the Skip Credits button and the
+ * player's own next-episode control. `jumpTo` is where pressing Skip
+ * Credits sends the video.
+ */
+function crunchyroll({ jumpTo, duration = 1440, at = 1350 } = {}) {
+  const { win, doc, S } = setup(
+    `<video></video>
+     <button data-testid="next-episode-button" aria-label="Next Episode"></button>
+     <button aria-label="Skip Credits"><svg data-testid="skip-intro-icon"></svg>SKIP</button>`,
+    'https://www.crunchyroll.com/watch/GTEST/episode-5'
+  );
+  const video = doc.querySelector('video');
+  const player = { time: at, duration, ended: false };
+  Object.defineProperty(video, 'currentTime', { get: () => player.time, set: (v) => (player.time = v) });
+  Object.defineProperty(video, 'duration', { get: () => player.duration });
+  Object.defineProperty(video, 'ended', { get: () => player.ended });
+  const [next, skip] = [...doc.querySelectorAll('button')];
+  const nextClicks = clickCounter(next);
+  skip.addEventListener('click', () => {
+    player.time = jumpTo;
+    skip.remove();
+  });
+  const t = makeEngine(win, S.sites.byId('crunchyroll'));
+  return { win, doc, t, player, nextClicks };
+}
+
+/** Let `ms` pass, looking once a second like the real timer does. */
+function lookFor(t, ms) {
+  const results = [];
+  for (let passed = 0; passed < ms; passed += 1000) {
+    t.advance(1000);
+    results.push(t.engine.checkStuckEnd());
+  }
+  return results;
+}
+
+test('Crunchyroll: frozen at the very end after Skip Credits -> next episode, once', () => {
+  const { t, nextClicks } = crunchyroll({ jumpTo: 1440 });
+  assert.equal(t.settleAndScan()?.category, 'credits');
+  const results = lookFor(t, 7000);
+  assert.equal(nextClicks.n, 0, 'the site gets 8 s to autoplay first');
+  assert.ok(!results.includes('pressed'));
+  lookFor(t, 2000);
+  assert.equal(nextClicks.n, 1);
+  assert.deepEqual(t.skips.map((s) => [s.category, s.source]), [['credits', 'rule'], ['nextEpisode', 'stuck-at-end']]);
+  lookFor(t, 30000);
+  assert.equal(nextClicks.n, 1, 'only once');
+  assert.equal(t.engine.checkStuckEnd(), 'idle');
+});
+
+test('Crunchyroll: also when the player reports the video ended', () => {
+  const { t, player, nextClicks } = crunchyroll({ jumpTo: 1437.5 });
+  t.settleAndScan();
+  player.ended = true;
+  lookFor(t, 10000);
+  assert.equal(nextClicks.n, 1);
+});
+
+test('Crunchyroll: a skip that leaves something to watch (post-credits scene) is never followed up', () => {
+  const { t, player, nextClicks } = crunchyroll({ jumpTo: 1395 }); // 45 s left
+  t.settleAndScan();
+  const results = lookFor(t, 5000);
+  assert.ok(results.includes('the skip left something to watch'), results.join(', '));
+  // Even if it later sits at the end, Saltum has stopped watching.
+  player.time = 1440;
+  lookFor(t, 20000);
+  assert.equal(nextClicks.n, 0);
+});
+
+test('Crunchyroll: a few seconds left that play into the end are not "landed at the end"', () => {
+  // Found by the end-to-end test: 3 s left after the skip; playback reaches
+  // the last 2 s within a second or two and then sits at the end.
+  const { t, player, nextClicks } = crunchyroll({ jumpTo: 1437 });
+  t.settleAndScan();
+  assert.equal(t.engine.checkStuckEnd(), 'the skip left something to watch');
+  for (let i = 0; i < 20; i++) {
+    t.advance(1000);
+    player.time = Math.min(1440, player.time + 1);
+    t.engine.checkStuckEnd();
+  }
+  assert.equal(nextClicks.n, 0);
+});
+
+test('Crunchyroll: a Skip Credits press that did not move the video starts nothing', () => {
+  const { doc, t, nextClicks } = crunchyroll({ jumpTo: 1350 }); // "jumps" to where it already was
+  t.settleAndScan();
+  const results = lookFor(t, 6000);
+  assert.ok(results.includes('the skip did not move the video'), results.join(', '));
+  assert.equal(nextClicks.n, 0);
+  assert.ok(doc);
+});
+
+test('Crunchyroll: the site autoplays the next episode itself', () => {
+  const { win, t, nextClicks } = crunchyroll({ jumpTo: 1440 });
+  t.settleAndScan();
+  lookFor(t, 3000);
+  win.history.pushState({}, '', '/watch/GTEST2/episode-6'); // the next episode loaded
+  const results = lookFor(t, 10000);
+  assert.ok(results.includes('the episode changed'), results.join(', '));
+  assert.equal(nextClicks.n, 0);
+});
+
+test('Crunchyroll: rewinding from the end stops the watch', () => {
+  const { t, player, nextClicks } = crunchyroll({ jumpTo: 1440 });
+  t.settleAndScan();
+  lookFor(t, 3000);
+  player.time = 1300; // the viewer went back
+  const results = lookFor(t, 10000);
+  assert.ok(results.includes('playback moved away from the end'), results.join(', '));
+  assert.equal(nextClicks.n, 0);
+});
+
+test('Crunchyroll: "Next episode" switched off means no rescue', () => {
+  const { t, nextClicks } = crunchyroll({ jumpTo: 1440 });
+  t.settleAndScan();
+  t.cfg.categories.nextEpisode = false;
+  lookFor(t, 12000);
+  assert.equal(nextClicks.n, 0);
+});
+
+test('Crunchyroll: last episode (no next-episode control) does nothing', () => {
+  const { doc, t } = crunchyroll({ jumpTo: 1440 });
+  doc.querySelector('[data-testid="next-episode-button"]').remove();
+  t.settleAndScan();
+  const results = lookFor(t, 12000);
+  assert.ok(results.includes('no next episode'), results.join(', '));
+});
+
+test('Crunchyroll: a still-moving video near the end is not "stuck"', () => {
+  const { t, player, nextClicks } = crunchyroll({ jumpTo: 1438.5 });
+  t.settleAndScan();
+  for (let i = 0; i < 12; i++) {
+    t.advance(1000);
+    player.time += 0.1; // still playing, slowly (buffering), never reaching the end
+    t.engine.checkStuckEnd();
+  }
+  assert.equal(nextClicks.n, 0);
+});
+
+test('the rescue is only for sites that need it (Netflix credits skip)', () => {
+  const { win, doc, S } = setup('<video></video><button data-uia="player-skip-recap">Skip Recap</button>');
+  const t = makeEngine(win, netflix(S));
+  t.settleAndScan();
+  assert.equal(t.engine.stuckWatch, null);
+  assert.equal(doc.querySelectorAll('button').length, 1);
+});

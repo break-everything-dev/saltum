@@ -42,6 +42,14 @@
     retryMs: 1200, // re-click an element that is still there after this long
     maxAttempts: 3,
     cooldownMs: { intro: 3000, recap: 3000, credits: 3000, nextEpisode: 15000, stillWatching: 5000 },
+    // After Skip Credits on a site with `stuckAtEnd` (see watchStuckEnd).
+    stuckEnd: {
+      tickMs: 250, // how often to look (often, to see where the skip landed before playback moves on)
+      landWithinMs: 4000, // the skip must move the video within this long
+      endSlackS: 2, // "the very end": within this many seconds of the video's length
+      stallMs: 8000, // and sit there, unmoving, this long (the site's own autoplay goes first)
+      watchForMs: 90000, // give up after this long
+    },
   };
 
   // Single-shot categories: never press the same button twice, and at most
@@ -81,6 +89,7 @@
       this.measure = opts.measure || ((el) => el.getBoundingClientRect());
       this.timing = Object.assign({}, DEFAULT_TIMING, opts.timing || {});
       this.timing.cooldownMs = Object.assign({}, DEFAULT_TIMING.cooldownMs, (opts.timing || {}).cooldownMs || {});
+      this.timing.stuckEnd = Object.assign({}, DEFAULT_TIMING.stuckEnd, (opts.timing || {}).stuckEnd || {});
 
       this.roots = [this.doc];
       this.observed = new WeakSet();
@@ -96,6 +105,8 @@
       this.wakeTimer = null;
       this.hasVideo = false;
       this.polls = 0;
+      this.stuckWatch = null;
+      this.stuckTimer = null;
       this.onMutations = (records) => {
         if (records.some((r) => this.isRelevant(r))) this.requestScan();
       };
@@ -122,6 +133,7 @@
       }
       if (this.pollTimer) this.win.clearInterval(this.pollTimer);
       this.pollTimer = null;
+      this.endStuckWatch();
     }
 
     /**
@@ -515,6 +527,7 @@
         this.log('pressing', category, 'via', cand.source, JSON.stringify(cand.label));
         el.click();
         this.onSkip({ category, source: cand.source, label: cand.label, element: el, video, before, at: now });
+        if (category === 'credits' && this.site.stuckAtEnd && video) this.watchStuckEnd(video, before, now);
       } else {
         this.log('still there, pressing again', category, 'attempt', st.attempts);
         this.dispatchPointerClick(el);
@@ -549,6 +562,102 @@
       if (W.PointerEvent) fire(W.PointerEvent, 'pointerup', pointer);
       fire(W.MouseEvent, 'mouseup');
       fire(W.MouseEvent, 'click');
+    }
+
+    // ---------- stuck at the end after Skip Credits ----------
+
+    /**
+     * Some players (Crunchyroll) jump to the very end when Skip Credits is
+     * pressed near the end of an episode, then sit there: not paused, no
+     * autoplay. For sites with `stuckAtEnd`, after Saltum presses Skip
+     * Credits it watches for exactly that and only then presses the
+     * player's own next-episode control:
+     *   - the skip must land at the very end (so nothing, including a
+     *     post-credits scene, is left to watch). Where it landed is read on
+     *     the first look after the video jumps; if that's earlier than the
+     *     end, Saltum stops watching for good, even when normal playback
+     *     reaches the end later;
+     *   - the video must then not move for `stallMs` (the site's own
+     *     autoplay gets that long to work);
+     *   - the episode must still be the same (no autoplay happened), and
+     *     "Next episode" must be switched on;
+     *   - and next episode wasn't already pressed for this episode.
+     * Rewinding, or anything moving the video away from the end, stops it.
+     */
+    watchStuckEnd(video, before, now) {
+      this.stuckWatch = { video, before, key: this.episodeKey(video), startedAt: now, landed: false, lastTime: null, lastMoveAt: now };
+      this.log('watching for the player getting stuck at the end');
+      this.startStuckTimer();
+    }
+
+    startStuckTimer() {
+      if (this.stuckTimer) return;
+      this.stuckTimer = this.win.setInterval(() => this.checkStuckEnd(), this.timing.stuckEnd.tickMs);
+    }
+
+    endStuckWatch(reason) {
+      if (this.stuckTimer) this.win.clearInterval(this.stuckTimer);
+      this.stuckTimer = null;
+      if (this.stuckWatch && reason) this.log('stopped watching the end:', reason);
+      this.stuckWatch = null;
+      return reason || 'idle';
+    }
+
+    /** One look; returns what it decided (for logs and tests). */
+    checkStuckEnd() {
+      const w = this.stuckWatch;
+      if (!w) return 'idle';
+      const T = this.timing.stuckEnd;
+      const now = this.now();
+      const cfg = this.getConfig() || {};
+      if (!this.running || !cfg.enabled || !cfg.categories || !cfg.categories.nextEpisode) return this.endStuckWatch('switched off');
+      const v = w.video;
+      if (!v.isConnected || this.episodeKey(v) !== w.key) return this.endStuckWatch('the episode changed');
+      if (now - w.startedAt > T.watchForMs) return this.endStuckWatch('gave up waiting');
+      const duration = v.duration;
+      const time = v.currentTime;
+      if (!Number.isFinite(duration) || duration <= 0) return 'waiting';
+      const atEnd = v.ended || time >= duration - T.endSlackS;
+
+      if (!w.landed) {
+        const jumped = v.ended || w.before == null || Math.abs(time - w.before) > 1;
+        if (!jumped) {
+          if (now - w.startedAt >= T.landWithinMs) return this.endStuckWatch('the skip did not move the video');
+          return 'waiting';
+        }
+        // The first look after the jump decides: did it land on the very end?
+        if (!atEnd) return this.endStuckWatch('the skip left something to watch');
+        w.landed = true;
+        w.lastTime = time;
+        w.lastMoveAt = now;
+        return 'at the end';
+      }
+      if (!atEnd) return this.endStuckWatch('playback moved away from the end');
+      if (Math.abs(time - w.lastTime) > 0.25) {
+        w.lastTime = time;
+        w.lastMoveAt = now;
+        return 'moving';
+      }
+      if (now - w.lastMoveAt < T.stallMs) return 'waiting';
+
+      // Stuck. Press the player's next-episode control, once. It's on the
+      // site's `never` list for every other purpose, and may be hidden with
+      // the rest of the controls, so it's looked up directly.
+      this.endStuckWatch();
+      if (this.alreadyHandled('nextEpisode')) return 'already handled';
+      const next = this.deepQuery(this.site.stuckAtEnd.next).find(
+        (el) => el.isConnected && !el.disabled && el.getAttribute('aria-disabled') !== 'true'
+      );
+      if (!next) {
+        this.log('stuck at the end, but there is no next episode');
+        return 'no next episode';
+      }
+      this.remember('nextEpisode', v, time);
+      this.cooldownUntil.nextEpisode = now + this.timing.cooldownMs.nextEpisode;
+      this.log('stuck at the end after Skip Credits: pressing next episode');
+      next.click();
+      this.onSkip({ category: 'nextEpisode', source: 'stuck-at-end', label: this.labelOf(next), element: next, video: v, before: time, at: now });
+      return 'pressed';
     }
 
     // ---------- per-episode memory ----------

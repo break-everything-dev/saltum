@@ -62,7 +62,7 @@ If step 2 just downloads the file, open the manager's dashboard and use its
 | Prime Video (primevideo.com, and the player on Amazon's video pages) | tuned: skips, next episode |
 | Disney+ | tuned: skips, next episode |
 | HBO Max | tuned: skips, next episode |
-| Crunchyroll | tuned: skips (in the player's iframe) |
+| Crunchyroll | tuned: skips, and next episode when the player freezes at the end (below) |
 | Paramount+ | tuned: skips, next episode |
 | Hulu, Apple TV+, Peacock, Plex (app.plex.tv), HIDIVE, JioHotstar | reads button labels: skips |
 | Anything you add (Emby, Jellyfin, your own Plex server…) | reads button labels: skips |
@@ -72,6 +72,15 @@ labels there as a safety net. *Reads button labels* means Saltum presses
 buttons near the video that say Skip Intro, Skip Recap or Skip Credits in
 any of the languages above. Next episode and "Are you still watching?"
 need tuned rules, so they only work where the table says.
+
+**Crunchyroll's frozen ending.** Pressing Skip Credits near the very end
+of a Crunchyroll episode can leave the player sitting at the end, neither
+paused nor moving on. When Saltum pressed that Skip Credits and the video
+landed on the very end, it waits 8 seconds for Crunchyroll's own autoplay
+and, if nothing happens, presses the player's next-episode button once. If
+the skip leaves anything to watch (a post-credits scene), or you rewind,
+Saltum leaves it alone; it never presses next episode in the middle of an
+episode. Switching **Next episode** off turns this off too.
 
 Streaming sites change their players now and then. If Saltum stops
 pressing something, please

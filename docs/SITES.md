@@ -63,6 +63,9 @@ addresses, and the address of your own server if it's a self-hosted site.
    }
    ```
 
+   If the player freezes at the very end after its own Skip Credits (as
+   Crunchyroll's can), add `stuckAtEnd: { next: '<its next-episode control>' }`;
+   see "Stuck at the end" in `docs/dev/DESIGN.md` for the conditions.
    Only give `nextEpisode` to buttons that exist **only** on the end card,
    never to the player's permanent next-episode control (add that one to
    `never` instead). Mark it `episodeOnly` unless the selector itself can

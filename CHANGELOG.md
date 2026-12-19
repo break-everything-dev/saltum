@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1
+
+* Crunchyroll: when Skip Credits near the end of an episode leaves the
+  player frozen at the very end (not paused, no autoplay), Saltum now
+  presses the player's own next-episode button, once, after giving the
+  site 8 seconds to autoplay. Only when Saltum itself pressed Skip Credits,
+  the skip landed on the very end (so there was nothing left, post-credits
+  scenes included), the video hasn't moved since, the episode hasn't
+  changed, and "Next episode" is switched on. A next-episode button in the
+  middle of an episode is still never pressed.
+
 ## 1.0.0
 
 First release, as a userscript for Tampermonkey and Violentmonkey.

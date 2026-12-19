@@ -104,6 +104,26 @@ for (const { manager, browser, title } of SETUPS) {
       await page.close();
     });
 
+    test('Crunchyroll: frozen at the very end after Skip Credits -> next episode; not when time is left', async () => {
+      const stuck = await open('https://www.crunchyroll.com/watch/GSTUCK/episode-5');
+      await stuck.waitForFunction(() => window.__ready(), { timeout: 10000, polling: 100 });
+      await stuck.evaluate(() => window.__credits(0)); // lands on the very end
+      await pressed(stuck, 'cr-skip');
+      await notPressed(stuck, 'cr-next', 5000); // the site's own autoplay goes first
+      await pressed(stuck, 'cr-next', 9000);
+      assert.equal(await stuck.evaluate(() => window.__log.filter((n) => n === 'cr-next').length), 1);
+      await stuck.close();
+
+      // Skip Credits that leaves 4 s to watch (a post-credits scene): the
+      // video plays out and Saltum doesn't touch Next episode.
+      const scene = await open('https://www.crunchyroll.com/watch/GSTUCK/episode-5');
+      await scene.waitForFunction(() => window.__ready(), { timeout: 10000, polling: 100 });
+      await scene.evaluate(() => window.__credits(4));
+      await pressed(scene, 'cr-skip');
+      await notPressed(scene, 'cr-next', 16000);
+      await scene.close();
+    });
+
     test('Apple TV+: a button in a closed shadow root', async () => {
       const page = await open('https://tv.apple.com/us/episode/test');
       await page.evaluate(() => window.__appleSkip());

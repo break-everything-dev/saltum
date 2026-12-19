@@ -1,0 +1,24 @@
+{
+  "name": "saltum",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hands-free Skip Intro, Skip Recap and Skip Credits for streaming sites (Firefox and Chromium extension).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run test:unit && npm run build && npm run test:e2e",
+    "test:unit": "node --test 'test/unit/*.test.mjs'",
+    "test:e2e": "node --test --test-concurrency=1 'test/e2e/*.test.mjs'",
+    "lint": "npm run build && node scripts/lint.mjs"
+  },
+  "devDependencies": {
+    "@puppeteer/browsers": "^3.3.3",
+    "addons-linter": "^10.18.0",
+    "jsdom": "^31.3.0",
+    "puppeteer-core": "^26.3.0"
+  }
+}

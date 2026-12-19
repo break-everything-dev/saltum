@@ -63,6 +63,8 @@ test('other languages', () => {
     'Passer le récapitulatif': 'recap',
     'تخطي الملخص': 'recap',
     'JENERİĞİ ATLA': 'intro', // Turkish capitals
+    'Girişi Atla': 'intro',
+    'Pomiń streszczenie': 'recap',
     'SKIP İNTRO': 'intro',
   };
   for (const [label, want] of Object.entries(cases)) assert.equal(classify(label), want, label);
@@ -120,11 +122,27 @@ test('normalizeText', () => {
 
 test('next-episode wording', () => {
   const { isEpisodeLabel, isPlayLabel, mentionsEpisode } = S.patterns;
-  for (const yes of ['Next Episode', 'Next episode in 5', 'Épisode suivant', 'Nächste Folge', 'S2 E5', 'Play E12', '次のエピソード', '다음 화', '下一集']) {
+  for (const yes of ['Next Episode', 'Next episode in 5', 'Épisode suivant', 'Nächste Folge', 'S2 E5', 'Play E12', 'Episode 4', '5. Bölüm', '次のエピソード', '第5話', '다음 화', '5화', '下一集', '第3集', 'ตอนที่ 3']) {
     assert.equal(isEpisodeLabel(yes), true, yes);
   }
   for (const no of ['Next up', 'Play', 'Close', 'More Episodes', 'Back to series', 'Watch Credits', 'Because you watched']) {
     assert.equal(isEpisodeLabel(no), false, no);
+  }
+  // Not episodes: film titles, first episodes (another show), recommendations,
+  // and everyday words that merely contain an episode character.
+  for (const no of [
+    'The Long Voyage: Episode V',
+    'Episode 1',
+    'S1 E1',
+    'Because you watched Some Show: S1 E3',
+    'Recommended for you · Episode 4',
+    '추천 영화', // "recommended movie" (화 inside 영화)
+    '영화 재생', // "play movie"
+    '話題の映画', // "trending movie" (話 inside 話題)
+    '电影合集', // "movie collection" (集 inside 合集)
+    'ดูตอนนี้', // "watch now" (ตอน inside ตอนนี้)
+  ]) {
+    assert.equal(mentionsEpisode(no), false, no);
   }
   assert.equal(isPlayLabel('Play'), true);
   assert.equal(isPlayLabel('Up Next'), true);

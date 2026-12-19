@@ -47,7 +47,7 @@
       'recap', 'previously', 'previously on', 'summary',
       'récap', 'récapitulatif', 'résumé', 'riassunto', 'riepilogo', 'resumen', 'resumo', 'recapitulação',
       'zusammenfassung', 'rückblick', 'samenvatting', 'terugblik',
-      'podsumowanie', 'özet', 'özeti', 'sammanfattning', 'resumé', 'yhteenveto',
+      'podsumowanie', 'streszczenie', 'özet', 'özeti', 'sammanfattning', 'resumé', 'yhteenveto',
       'shrnutí', 'краткое содержание', 'ранее', 'пересказ', 'ملخص', 'الملخص',
       'रीकैप', 'सारांश', 'rekap', 'ringkasan', 'tóm tắt',
       '前回', 'あらすじ', '요약', '지난 이야기', '回顾', '回顧', '前情提要', 'สรุป',
@@ -55,7 +55,7 @@
     intro: [
       'intro', 'introduction', 'opening', 'op', 'opening credits', 'title sequence', 'theme song',
       'introducción', 'introdução', 'introduzione', 'apertura', 'abertura', 'générique de début',
-      'vorspann', 'einleitung', 'wstęp', 'czołówk*', 'jenerik', 'jeneriği', 'intron', 'introen',
+      'vorspann', 'einleitung', 'wstęp', 'czołówk*', 'jenerik', 'jeneriği', 'giriş', 'girişi', 'intron', 'introen',
       'úvod', 'заставк*', 'вступлени*', 'المقدمة', 'مقدمة', 'इंट्रो', 'परिचय', 'pembuka', 'giới thiệu',
       'イントロ', 'オープニング', 'op曲', '소개', '인트로', '오프닝', '片头', '片頭', 'อินโทร',
     ],
@@ -88,14 +88,38 @@
     'restart', 'start over', 'rewatch', 'replay',
   ];
 
-  // Words that show an end-card button leads to the next *episode* (not a
-  // recommendation for something else). Used by rules marked episodeOnly.
-  const EPISODE_WORDS = [
-    'episode', 'next episode', 'next ep', 'épisode', 'episodio', 'episódio', 'folge', 'aflevering', 'odcinek',
-    'bölüm', 'серия', 'эпизод', 'حلقة', 'الحلقة', 'एपिसोड', 'tập',
-    'エピソード', '話', '에피소드', '화', '集', 'ตอน',
+  // What makes an end card's button "the next episode" rather than a
+  // recommendation (used by rules marked episodeOnly):
+  //  - a "next episode" phrase, or
+  //  - an episode word next to a number other than 1 ("Episode 4", "S2 E5",
+  //    "第5話", "5화", "ตอนที่ 5"). A bare "Episode V" is a film title, and
+  //    episode 1 is more often the start of another show than a next episode,
+  //    so neither counts (the site's own autoplay still handles those).
+  const NEXT_EPISODE_PHRASES = [
+    'next episode', 'next ep', 'épisode suivant', 'prochain épisode', 'episodio successivo',
+    'prossimo episodio', 'siguiente episodio', 'próximo episodio', 'próximo episódio',
+    'nächste folge', 'nächste episode', 'volgende aflevering', 'następny odcinek', 'sonraki bölüm',
+    'следующая серия', 'следующий эпизод', 'الحلقة التالية', 'अगला एपिसोड', 'tập tiếp theo',
+    '次のエピソード', '次の話', '다음 화', '다음 에피소드', '下一集', '下集', 'ตอนต่อไป',
   ];
-  const EPISODE_CODE = /^(s\d{1,3})?(e|ep)\d{1,4}$/; // "E5", "S2E5", "ep12"
+  const EPISODE_NUMBERED = [
+    // word then number: "episode 4", "folge 12"
+    /(?:^| )(?:episode|ep|épisode|episodio|episódio|folge|aflevering|odcinek|серия|эпизод|حلقة|الحلقة|एपिसोड|tập|エピソード|에피소드) (\d{1,4})(?= |$)/u,
+    // number then word: "5 bölüm", "4 серия"
+    /(?:^| )(\d{1,4}) (?:bölüm|серия|folge)(?= |$)/u,
+    // codes: "e5", "s2e5", "ep12"
+    /(?:^| )(?:s\d{1,3} ?)?e(?:p)?(\d{1,4})(?= |$)/u,
+  ];
+  // Scripts without spaces: match on the text with spaces removed.
+  const EPISODE_NUMBERED_COMPACT = [/第?(\d{1,4})(?:話|话|集|화|회)/u, /ตอนที่(\d{1,4})/u];
+  // Cards that recommend rather than continue.
+  const RECOMMENDATION_WORDS = [
+    'because you watched', 'recommended', 'recommended for you', 'more like this', 'you may also like',
+    'you might also like', 'similar titles', 'trending', 'top picks', 'customers also watched',
+    'viewers also watched', 'recommandé', 'recommandés', 'empfohlen', 'empfehlungen', 'recomendado',
+    'recomendados', 'consigliati', 'aanbevolen', 'polecane', 'önerilen', 'рекомендуем',
+    'おすすめ', '추천', '推荐', '推薦', 'แนะนำ',
+  ];
 
   // Labels of an end card's main button when the episode is named elsewhere
   // on the card ("Play", "Next", "Up next").
@@ -140,7 +164,8 @@
     skip: compileList(SKIP_WORDS),
     exclude: compileList(EXCLUDE),
     excludeAttr: compileList(EXCLUDE_ATTR),
-    episode: compileList(EPISODE_WORDS),
+    nextEpisode: compileList(NEXT_EPISODE_PHRASES),
+    recommend: compileList(RECOMMENDATION_WORDS),
     play: compileList(PLAY_WORDS),
     recap: compileList(CATEGORY_WORDS.recap),
     intro: compileList(CATEGORY_WORDS.intro),
@@ -181,11 +206,25 @@
     return hits.length ? hits[0] : null;
   }
 
-  /** Does the text mention an episode ("Episode 4", "S2 E5", "次のエピソード")? */
+  /**
+   * Does the text point at the next episode: a "next episode" phrase, or an
+   * episode number other than 1, and no recommendation wording?
+   */
   function mentionsEpisode(text) {
     const n = normalizeText(text);
-    if (!n) return false;
-    return anyMatch(COMPILED.episode, n) || n.split(' ').some((t) => EPISODE_CODE.test(t));
+    if (!n || anyMatch(COMPILED.recommend, n)) return false;
+    if (anyMatch(COMPILED.nextEpisode, n)) return true;
+    const numbers = [];
+    for (const re of EPISODE_NUMBERED) {
+      const m = re.exec(n);
+      if (m) numbers.push(Number(m[1]));
+    }
+    const compact = n.replace(/ /g, '');
+    for (const re of EPISODE_NUMBERED_COMPACT) {
+      const m = re.exec(compact);
+      if (m) numbers.push(Number(m[1]));
+    }
+    return numbers.some((x) => x > 1);
   }
 
   /** Is this a short "Play" / "Next" style label? */

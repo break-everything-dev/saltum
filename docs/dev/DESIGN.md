@@ -81,8 +81,14 @@ On every scan the engine:
    `skip-overlay >>> skip-button >>> button`). A rule has a fixed category,
    or `category: "auto"` (classify by label) with a `fallback`. Rules for
    end cards that could recommend another title are `episodeOnly`: the
-   button's label must name an episode, or be a plain Play/Next button on a
-   card that does.
+   button's label must point at the next episode, or be a plain Play/Next
+   button on a card that does. "Points at the next episode" means a "next
+   episode" phrase in one of the supported languages, or an episode word
+   next to a number other than 1 ("Episode 4", "S2 E5", "第5話", "5화"), and
+   no recommendation wording ("Because you watched", "Recommended"…). A
+   bare "Episode V" (a film title) and episode 1 (more often another show
+   than the next episode) don't count; the site's own autoplay still
+   handles those.
 3. If the page has a `<video>`, runs the **generic text matcher** over likely
    clickables (`button`, `[role=button]`, focusable elements, elements with
    `skip` in their class or test ids; never navigation links). A label
@@ -96,14 +102,17 @@ an inner icon's `aria-label`/`alt`/`title`. Text is compared lower-cased
 without locale rules (a Turkish locale must not turn `SKIP INTRO` into
 `skıp ıntro`).
 
-Scans are triggered by mutations (`class`, `hidden`, `aria-*`, `disabled`
-and child changes, not `style`, which players animate constantly),
-throttled to one per 200 ms and run when the browser is idle, and by a
-poll every second (shadow DOM, CSS-only visibility changes).
+Scans are triggered by mutations and by a poll every second (shadow DOM,
+CSS-only visibility changes). Added or removed nodes always count; an
+attribute change (`class`, `hidden`, `aria-*`, `disabled`, never `style`,
+which players animate constantly) only counts on, or around, something that
+could be a button. Mutation scans are throttled to one per 200 ms and run
+when the browser is idle. Shadow roots are re-discovered every other poll,
+since that means walking the whole page.
 
 A site may have a `guard`: on those hosts Saltum only runs when the guard's
 selector is on the page (Amazon's own pages only count when the Prime
-Video player is there).
+Video player is there). While the guard fails, the poll does nothing.
 
 ## Pressing safely
 
@@ -122,8 +131,9 @@ A candidate is pressed only if all of these hold:
 * its category is not in cooldown (3 s; 15 s for `nextEpisode`);
 * it hasn't been handled for this episode already (below).
 
-**Per-episode memory.** An episode is identified by the page path, the
-video's source and its length. Saltum remembers what it pressed per
+**Per-episode memory.** An episode is identified by the page path and the
+video's source (not its length, which can be unknown or still growing when
+Saltum presses). Saltum remembers what it pressed per
 episode. Next episode is never pressed twice for the same episode within
 ten minutes, so a slow page can't skip two episodes. For intro, recap and
 credits, Saltum records where the skip landed; if the viewer goes back
@@ -146,6 +156,12 @@ roots requested as closed are created open. The page gets the same root
 object; only `element.shadowRoot` stops being null. In Firefox, when the
 manager runs the script outside the page, the wrapper is exported with
 `exportFunction`. Where the page can't be reached, it does nothing.
+
+Trade-offs, and why it's opt-in per site: those roots become readable by
+every script on the page, and a page that inspects `attachShadow` can tell
+it was wrapped (Saltum leaves no other marker). Shadow DOM declared in the
+HTML (`<template shadowrootmode="closed">`) never goes through
+`attachShadow` and stays out of reach.
 
 ## Feedback and statistics
 

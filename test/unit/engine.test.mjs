@@ -554,3 +554,51 @@ test('Amazon pages: only where the Prime Video player is', () => {
     assert.equal(c.n, 1, 'primevideo.com needs no guard');
   }
 });
+
+// ---------- QA round 2 ----------
+
+test('rewind protection holds when the video length changes after the press', () => {
+  const { win, doc, S } = setup('<video></video><button data-uia="player-skip-intro">Skip Intro</button>');
+  const video = doc.querySelector('video');
+  let time = 30;
+  let duration = NaN; // unknown at first, as with some streams
+  Object.defineProperty(video, 'currentTime', { get: () => time });
+  Object.defineProperty(video, 'duration', { get: () => duration });
+  const btn = doc.querySelector('button');
+  btn.addEventListener('click', () => {
+    time = 95;
+    btn.remove();
+  });
+  const t = makeEngine(win, netflix(S));
+  t.settleAndScan();
+  t.engine.memory.forEach((entry) => (entry.intro.after = 95));
+  duration = 1432.5;
+  time = 40;
+  t.advance(10000);
+  doc.body.insertAdjacentHTML('beforeend', '<button data-uia="player-skip-intro">Skip Intro</button>');
+  const again = clickCounter(doc.querySelector('button'));
+  t.settleAndScan();
+  assert.equal(again.n, 0);
+});
+
+test('end cards for a film called "Episode V" or a first episode are left alone', () => {
+  for (const card of ['Up next: The Long Voyage: Episode V', 'Up next: Another Show S1 E1', 'Recommended for you: Some Show S2 E4']) {
+    const { win, doc, S } = setup(
+      `<div class="card"><p>${card}</p><div class="atvwebplayersdk-nextupcard-button" role="button">Play</div></div>`,
+      'https://www.primevideo.com/detail/x'
+    );
+    const c = clickCounter(doc.querySelector('[role=button]'));
+    makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+    assert.equal(c.n, 0, card);
+  }
+});
+
+test('only mutations that can reveal a button trigger a scan', () => {
+  const { win, doc, S } = setup('<div class="progress"><div class="bar"></div></div><div class="controls"><button>Pause</button></div>');
+  const t = makeEngine(win, netflix(S));
+  const rec = (target, type = 'attributes') => ({ type, target });
+  assert.equal(t.engine.isRelevant(rec(doc.querySelector('.bar'))), false, 'progress bar class churn');
+  assert.equal(t.engine.isRelevant(rec(doc.querySelector('.controls'))), true, 'a container with a button');
+  assert.equal(t.engine.isRelevant(rec(doc.querySelector('button'))), true);
+  assert.equal(t.engine.isRelevant(rec(doc.querySelector('.bar'), 'childList')), true, 'new nodes always count');
+});

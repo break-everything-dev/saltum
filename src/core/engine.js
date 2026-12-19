@@ -24,6 +24,9 @@
     '[aria-label*="skip" i]',
   ].join(',');
 
+  // Elements whose attribute changes can reveal a button.
+  const RELEVANT = 'button, [role="button"], [tabindex], [class*="skip" i], [data-uia], [data-testid]';
+
   // Roles and elements that are settings, not player buttons.
   const BAD_ROLES = new Set(['switch', 'checkbox', 'radio', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab', 'slider', 'textbox', 'combobox', 'listbox']);
   const BAD_TAGS = new Set(['INPUT', 'SELECT', 'TEXTAREA', 'OPTION', 'LABEL', 'VIDEO', 'BODY', 'HTML']);
@@ -92,7 +95,10 @@
       this.pollTimer = null;
       this.wakeTimer = null;
       this.hasVideo = false;
-      this.onMutations = () => this.requestScan();
+      this.polls = 0;
+      this.onMutations = (records) => {
+        if (records.some((r) => this.isRelevant(r))) this.requestScan();
+      };
     }
 
     // ---------- lifecycle ----------
@@ -101,10 +107,7 @@
       if (this.running) return;
       this.running = true;
       this.refreshRoots();
-      this.pollTimer = this.win.setInterval(() => {
-        this.refreshRoots();
-        this.scan();
-      }, this.timing.pollMs);
+      this.pollTimer = this.win.setInterval(() => this.poll(), this.timing.pollMs);
       this.requestScan();
     }
 
@@ -136,6 +139,34 @@
         if (typeof this.win.requestIdleCallback === 'function') this.win.requestIdleCallback(run, { timeout: 250 });
         else run();
       }, wait);
+    }
+
+    /**
+     * The once-a-second tick: re-discover shadow roots every other tick
+     * (walking a big page isn't free), then scan when the browser is idle.
+     * Nothing at all on pages a site's guard rules out.
+     */
+    poll() {
+      if (!this.running || !this.guardOk()) return;
+      this.polls += 1;
+      if (this.polls % 2 === 1) this.refreshRoots();
+      this.requestScan();
+    }
+
+    /**
+     * Is a mutation worth a scan? New or removed nodes always are. An
+     * attribute change only when it's on, or around, something that could
+     * be a button: players animate unrelated elements all the time.
+     */
+    isRelevant(record) {
+      if (record.type !== 'attributes') return true;
+      const t = record.target;
+      if (!t || t.nodeType !== 1) return false;
+      try {
+        return t.matches(RELEVANT) || !!t.querySelector(RELEVANT);
+      } catch (_) {
+        return true;
+      }
     }
 
     /** Make sure a scan happens at (about) time `at`. */
@@ -522,12 +553,13 @@
 
     // ---------- per-episode memory ----------
 
-    /** Identifies the episode playing: page path + media source + length. */
+    /**
+     * Identifies the episode playing: page path + media source. (Not the
+     * length: it can be unknown or still growing when Saltum presses.)
+     */
     episodeKey(video) {
       const path = (this.win.location && this.win.location.pathname) || '';
-      if (!video) return path;
-      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-      return `${path}|${video.currentSrc || ''}|${dur}`;
+      return video ? `${path}|${video.currentSrc || ''}` : path;
     }
 
     remember(category, video, before) {

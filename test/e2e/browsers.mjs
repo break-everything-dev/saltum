@@ -1,15 +1,18 @@
 /*
- * Launch Chrome (for Testing / Chromium) and Firefox with the built
- * extension loaded. Paths can be overridden with CHROME_PATH / FIREFOX_PATH.
+ * Browsers for the end-to-end tests: Chrome for Testing (or Chromium) and
+ * Firefox, plus Firefox with a real userscript manager (Violentmonkey or
+ * Tampermonkey) that installs dist/saltum.user.js the way a user would.
+ *
+ * Paths can be overridden with CHROME_PATH / FIREFOX_PATH. Managers are
+ * looked for in .cache/managers/<name>.xpi (see CONTRIBUTING.md).
  */
-import { existsSync, readdirSync } from 'node:fs';
+import http from 'node:http';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { ROOT } from '../unit/helpers.mjs';
 
-export const DIST = { chrome: join(ROOT, 'dist', 'chrome'), firefox: join(ROOT, 'dist', 'firefox') };
-const GECKO_ID = 'saltum@break-everything-dev';
-const FIREFOX_UUID = '5a1700aa-0000-4000-8000-00000000e2e0';
+export const USERSCRIPT = join(ROOT, 'dist', 'saltum.user.js');
 
 function newestIn(base, ...rest) {
   if (!existsSync(base)) return null;
@@ -21,16 +24,12 @@ function newestIn(base, ...rest) {
 }
 
 function findChrome() {
-  // Branded Google Chrome ignores --load-extension since version 137; use
-  // Chrome for Testing or Chromium. `npx @puppeteer/browsers install
-  // chrome@stable --path .cache/browsers` puts one where this looks.
   const candidates = [
     process.env.CHROME_PATH,
     newestIn(join(ROOT, '.cache', 'browsers', 'chrome'), 'chrome-linux64', 'chrome'),
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
-    '/opt/google/chrome/chrome',
   ];
   return candidates.find((p) => p && existsSync(p)) || null;
 }
@@ -41,9 +40,25 @@ function findFirefox() {
   return newestIn(join(ROOT, '.cache', 'browsers', 'firefox'), 'firefox', 'firefox');
 }
 
-export const AVAILABLE = { chrome: findChrome(), firefox: findFirefox() };
+const MANAGERS_DIR = join(ROOT, '.cache', 'managers');
+export const MANAGERS = {
+  violentmonkey: { id: '{aecec67f-0d10-4fa7-b7c7-609a2db280cf}', file: join(MANAGERS_DIR, 'violentmonkey.xpi') },
+  tampermonkey: { id: 'firefox@tampermonkey.net', file: join(MANAGERS_DIR, 'tampermonkey.xpi') },
+  // Unpacked from the Chrome Web Store package (see CONTRIBUTING.md).
+  'tampermonkey-chrome': { dir: join(MANAGERS_DIR, 'tampermonkey-chrome') },
+};
 
-/** A browser without the extension (for the userscript tests). */
+export const AVAILABLE = {
+  chrome: findChrome(),
+  firefox: findFirefox(),
+  violentmonkey: existsSync(MANAGERS.violentmonkey.file),
+  tampermonkey: existsSync(MANAGERS.tampermonkey.file),
+  'tampermonkey-chrome': existsSync(join(MANAGERS['tampermonkey-chrome'].dir, 'manifest.json')),
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A browser with nothing installed. */
 export function launchPlain(kind) {
   if (kind === 'chrome') {
     return puppeteer.launch({ executablePath: AVAILABLE.chrome, headless: true, args: ['--no-sandbox', '--no-first-run'] });
@@ -51,70 +66,140 @@ export function launchPlain(kind) {
   return puppeteer.launch({ browser: 'firefox', executablePath: AVAILABLE.firefox, headless: true });
 }
 
-export async function launch(kind) {
-  if (kind === 'chrome') {
-    const browser = await puppeteer.launch({
-      executablePath: AVAILABLE.chrome,
-      headless: true,
-      pipe: true,
-      enableExtensions: [DIST.chrome],
-      args: ['--no-sandbox', '--no-first-run', '--no-default-browser-check'],
-    });
-    const sw = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().endsWith('/background/background.js'), { timeout: 15000 });
-    const base = /^chrome-extension:\/\/[a-p]{32}\//.exec(sw.url())[0];
-    const openExtPage = async (path) => {
-      const page = await browser.newPage();
-      await page.goto(base + path);
-      return page;
-    };
-    const closeExtPage = (page) => page.close();
-    return { browser, base, kind, openExtPage, closeExtPage };
-  }
-  if (kind === 'firefox') {
-    const browser = await puppeteer.launch({
-      browser: 'firefox',
-      executablePath: AVAILABLE.firefox,
-      headless: true,
-      // Extension pages run in a privileged process; BiDi needs this to script them.
-      env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
-      extraPrefsFirefox: {
-        'extensions.webextensions.uuids': JSON.stringify({ [GECKO_ID]: FIREFOX_UUID }),
-        'extensions.autoDisableScopes': 0,
-        'browser.shell.checkDefaultBrowser': false,
-      },
-    });
-    await browser.installExtension(DIST.firefox);
-    const base = `moz-extension://${FIREFOX_UUID}/`;
+/** Serve the built userscript from a local server; managers download it themselves. */
+async function serveUserscript() {
+  const source = readFileSync(USERSCRIPT, 'utf8');
+  const server = http
+    .createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      res.end(source);
+    })
+    .listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  return { server, url: `http://127.0.0.1:${server.address().port}/saltum.user.js` };
+}
+
+const INSTALL_BUTTON = /^install$/i;
+
+/** Wait for a manager's install page to offer Install, and press it. */
+async function pressInstall(page) {
+  await page.waitForFunction(
+    (re) => [...document.querySelectorAll('button, input[type=button], [role=button]')].some((b) => new RegExp(re, 'i').test((b.textContent || b.value || '').trim()) && !b.disabled),
+    { timeout: 15000, polling: 100 },
+    INSTALL_BUTTON.source
+  );
+  await page.evaluate((re) => {
+    const b = [...document.querySelectorAll('button, input[type=button], [role=button]')].find((x) => new RegExp(re, 'i').test((x.textContent || x.value || '').trim()));
+    b.click();
+  }, INSTALL_BUTTON.source);
+  await sleep(1500);
+}
+
+/**
+ * A browser with a userscript manager, and Saltum installed through the
+ * manager's own install page, as a user would: open the .user.js address,
+ * press Install. `name` is a key of MANAGERS.
+ */
+export async function launchWithManager(name) {
+  if (name === 'tampermonkey-chrome') return launchChromeWithTampermonkey();
+  const manager = MANAGERS[name];
+  const uuid = '7a1700aa-0000-4000-8000-0000000000aa';
+  // The manager downloads the script itself, from its background page, so
+  // it has to come from a real (local) server, not request interception.
+  const { server, url } = await serveUserscript();
+
+  const browser = await puppeteer.launch({
+    browser: 'firefox',
+    executablePath: AVAILABLE.firefox,
+    headless: true,
+    // The manager's install page runs in a privileged process; BiDi needs this to script it.
+    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+    extraPrefsFirefox: {
+      'extensions.webextensions.uuids': JSON.stringify({ [manager.id]: uuid }),
+      'network.proxy.type': 0,
+      'browser.shell.checkDefaultBrowser': false,
+    },
+  });
+  const close = async () => {
+    await browser.close();
+    server.close();
+  };
+  try {
+    await browser.installExtension(manager.file);
+    await sleep(1500);
+    const opener = await browser.newPage();
+    // The manager takes over this navigation and opens its install page.
+    await opener.goto(url, { timeout: 8000 }).catch(() => {});
+    const base = `moz-extension://${uuid}/`;
     const hrefOf = (page) =>
-      Promise.race([page.evaluate(() => location.href).catch(() => ''), new Promise((r) => setTimeout(() => r(''), 2000))]);
-    const findPage = async (pred, exclude = new Set(), timeout = 15000) => {
-      const end = Date.now() + timeout;
-      while (Date.now() < end) {
-        for (const page of await browser.pages()) {
-          if (exclude.has(page)) continue;
-          if (pred(await hrefOf(page))) return page;
-        }
-        await new Promise((r) => setTimeout(r, 200));
+      Promise.race([page.evaluate(() => location.href).catch(() => ''), sleep(2000).then(() => '')]);
+    let installPage = null;
+    for (let i = 0; i < 60 && !installPage; i++) {
+      for (const page of await browser.pages()) {
+        if ((await hrefOf(page)).startsWith(base)) installPage = page;
       }
-      throw new Error('extension page did not open');
-    };
-    // WebDriver BiDi can't open moz-extension:// URLs and doesn't report
-    // windows that extension pages open, so one tab does it all: the options
-    // page the install opened, navigated in place.
-    const tab = await findPage((h) => h.startsWith(base + 'options/options.html'));
-    const goTo = async (url) => {
-      await tab.evaluate((u) => {
-        location.href = u;
-      }, url);
-      const end = Date.now() + 10000;
-      while (Date.now() < end && (await hrefOf(tab)) !== url) await new Promise((r) => setTimeout(r, 100));
-      return tab;
-    };
-    const openExtPage = async (path) => (path === 'options/options.html' ? tab : goTo(base + path));
-    const closeExtPage = async () => {
-      await goTo(base + 'options/options.html');
-    };
-    return { browser, base, kind, openExtPage, closeExtPage };
+      if (!installPage) await sleep(250);
+    }
+    if (!installPage) throw new Error(`${name}: install page did not open`);
+    await pressInstall(installPage);
+    await opener.close().catch(() => {});
+    return { browser, close, url };
+  } catch (e) {
+    await close();
+    throw e;
   }
-  throw new Error(`unknown browser ${kind}`);
+}
+
+/**
+ * Chrome for Testing with Tampermonkey. Chrome only lets extensions run
+ * userscripts after the "Allow User Scripts" switch on the extension's
+ * details page is on, so the test turns it on there, as a user must.
+ */
+async function launchChromeWithTampermonkey() {
+  const { server, url } = await serveUserscript();
+  const browser = await puppeteer.launch({
+    executablePath: AVAILABLE.chrome,
+    headless: true,
+    pipe: true,
+    enableExtensions: [MANAGERS['tampermonkey-chrome'].dir],
+    args: ['--no-sandbox', '--no-first-run', '--no-proxy-server'],
+  });
+  const close = async () => {
+    await browser.close();
+    server.close();
+  };
+  try {
+    const sw = await browser.waitForTarget((t) => t.type() === 'service_worker', { timeout: 20000 });
+    const id = /chrome-extension:\/\/([a-p]{32})/.exec(sw.url())[1];
+    const settingsPage = await browser.newPage();
+    await settingsPage.goto(`chrome://extensions/?id=${id}`);
+    await settingsPage.waitForFunction(
+      () => {
+        const detail = document.querySelector('extensions-manager')?.shadowRoot?.querySelector('extensions-detail-view');
+        return !!detail?.shadowRoot?.querySelector('#allow-user-scripts');
+      },
+      { timeout: 10000, polling: 100 }
+    );
+    await settingsPage.evaluate(() => {
+      const detail = document.querySelector('extensions-manager').shadowRoot.querySelector('extensions-detail-view');
+      const row = detail.shadowRoot.querySelector('#allow-user-scripts');
+      const toggle = (row.shadowRoot || row).querySelector('cr-toggle');
+      if (!toggle.checked) toggle.click();
+    });
+    await sleep(1500);
+    await settingsPage.close();
+    const opener = await browser.newPage();
+    await opener.goto(url, { timeout: 8000 }).catch(() => {});
+    let ask = null;
+    for (let i = 0; i < 60 && !ask; i++) {
+      ask = (await browser.pages()).find((p) => p.url().startsWith(`chrome-extension://${id}/ask.html`));
+      if (!ask) await sleep(250);
+    }
+    if (!ask) throw new Error('tampermonkey (chrome): install page did not open');
+    await pressInstall(ask);
+    return { browser, close, url };
+  } catch (e) {
+    await close();
+    throw e;
+  }
 }

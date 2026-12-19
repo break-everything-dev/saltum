@@ -58,7 +58,7 @@ for (const kind of ['chrome', 'firefox']) {
       await page.waitForFunction(() => window.__log.includes('next'), { timeout: 4000, polling: 50 });
       await sleep(1500);
       assert.ok(!(await page.evaluate(() => window.__log.includes('watch-credits'))));
-      assert.ok((await page.evaluate(() => window.__menu)).includes('✓ Skip intro'));
+      assert.ok((await page.evaluate(() => window.__menu)).includes('✅ Skip intro'));
       assert.equal(await page.evaluate(() => typeof window.Saltum), 'undefined', 'nothing leaks to the page');
       await page.close();
     });

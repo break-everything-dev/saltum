@@ -38,6 +38,7 @@ const videoArea = '<div id="player"><video></video><div id="controls"></div></di
 
 export const FIXTURES = {
   'https://www.netflix.com/watch/80000001': page('Netflix', videoArea),
+  'https://www.netflix.com/watch/80000002': page('Netflix', videoArea),
   'https://www.primevideo.com/detail/0TESTTEST/': page('Prime Video', `<div class="webPlayerSDKContainer">${videoArea}</div>`),
   'https://www.disneyplus.com/play/test': page(
     'Disney+',

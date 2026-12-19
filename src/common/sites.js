@@ -1,0 +1,190 @@
+/*
+ * Saltum: built-in streaming sites.
+ *
+ * Each site has:
+ *   id        stable identifier used in settings (never rename)
+ *   name      display name
+ *   hosts     hostname suffixes this site covers (runtime detection)
+ *   matches   manifest content-script match patterns (and host permissions)
+ *   rules     ordered selector rules; first visible, allowed match wins
+ *               css:      CSS selector; ">>>" descends into a host's shadow root
+ *               category: a category id, or "auto" to classify by text
+ *               fallback: category to use when "auto" text is unrecognised
+ *   never     selectors that must never be clicked (checked on every candidate)
+ *   generic   run the multilingual text matcher as a safety net (default true)
+ *
+ * The selectors are short identifiers used by the sites' players. Many were
+ * looked up in the open-source extension Streaming enhanced (GPL-3.0,
+ * github.com/Dreamlinerm/Netflix-Prime-Auto-Skip); nothing else from that
+ * project is used here. They change from time to time; the text matcher
+ * keeps working when they do. See docs/SITES.md.
+ */
+(function (root) {
+  'use strict';
+  const S = root.Saltum;
+
+  const AMAZON_HOSTS = ['amazon.com', 'amazon.co.uk', 'amazon.de', 'amazon.co.jp'];
+
+  const SITES = [
+    {
+      id: 'netflix',
+      name: 'Netflix',
+      hosts: ['netflix.com'],
+      matches: ['*://*.netflix.com/*'],
+      rules: [
+        { css: 'button[data-uia="player-skip-intro"]', category: 'intro' },
+        { css: 'button[data-uia="player-skip-recap"]', category: 'recap' },
+        { css: 'button[data-uia="player-skip-preplay"]', category: 'recap' },
+        { css: 'button[data-uia="next-episode-seamless-button"]', category: 'nextEpisode' },
+        { css: 'button[data-uia="next-episode-seamless-button-draining"]', category: 'nextEpisode' },
+        { css: 'button[data-uia="interrupt-autoplay-continue"]', category: 'stillWatching' },
+      ],
+      never: ['[data-uia="watch-credits-seamless-button"]', '[data-uia="control-next"]'],
+    },
+    {
+      id: 'primevideo',
+      name: 'Prime Video',
+      hosts: ['primevideo.com'].concat(AMAZON_HOSTS),
+      matches: ['*://*.primevideo.com/*'].concat(
+        ...AMAZON_HOSTS.map((h) => [`*://*.${h}/gp/video/*`, `*://*.${h}/*/dp/*`, `*://*.${h}/dp/*`])
+      ),
+      rules: [
+        { css: '[class*="atvwebplayersdk-skipelement-button"]', category: 'auto', fallback: 'intro' },
+        { css: 'button[class*="skipelement"]', category: 'auto', fallback: 'intro' },
+        { css: '[class*="atvwebplayersdk-nextupcard-button"]', category: 'nextEpisode' },
+      ],
+      never: [
+        '[class*="nextupcardhide-button"]',
+        '[class*="adtimeindicator"]',
+        '[class*="ad-skip"]',
+        '#atvwebplayersdk-next-episode-button',
+      ],
+    },
+    {
+      id: 'disneyplus',
+      name: 'Disney+',
+      hosts: ['disneyplus.com'],
+      matches: ['*://*.disneyplus.com/*'],
+      rules: [
+        { css: 'skip-overlay >>> skip-button >>> button', category: 'auto', fallback: 'intro' },
+        { css: 'button.skip__button', category: 'auto', fallback: 'intro' },
+        { css: 'up-next-lite-v1 >>> button', category: 'nextEpisode' },
+        { css: 'button[data-testid="up-next-play-button"]', category: 'nextEpisode' },
+      ],
+      never: ['[data-testid="icon-restart"]'],
+    },
+    {
+      id: 'hbomax',
+      name: 'HBO Max',
+      hosts: ['max.com', 'hbomax.com'],
+      matches: ['*://*.max.com/*', '*://*.hbomax.com/*'],
+      rules: [
+        { css: '[data-testid="player-ux-skip-button"]', category: 'auto', fallback: 'intro' },
+        { css: 'button[class*="SkipButton-"]', category: 'auto', fallback: 'intro' },
+        { css: '[data-testid="player-ux-up-next-button"]', category: 'nextEpisode' },
+        { css: 'button[class*="UpNextButton-"]', category: 'nextEpisode' },
+      ],
+      never: ['button[class*="DismissButton-"]'],
+    },
+    {
+      id: 'crunchyroll',
+      name: 'Crunchyroll',
+      hosts: ['crunchyroll.com'],
+      matches: ['*://*.crunchyroll.com/*'],
+      rules: [
+        { css: 'button:has(svg[data-testid="skip-intro-icon"])', category: 'auto', fallback: 'intro' },
+        { css: '[data-testid="skipButton"] [role="button"]', category: 'auto', fallback: 'intro' },
+        { css: '[data-testid="skipButton"]', category: 'auto', fallback: 'intro' },
+      ],
+      // The player's own "next episode" control is permanent: never press it.
+      never: ['[data-testid="next-episode-button"]'],
+    },
+    {
+      id: 'paramountplus',
+      name: 'Paramount+',
+      hosts: ['paramountplus.com'],
+      matches: ['*://*.paramountplus.com/*'],
+      rules: [
+        { css: 'button.skip-button', category: 'auto', fallback: 'intro' },
+        { css: 'div[class*="end-card-panel-"] button.play-button', category: 'nextEpisode' },
+      ],
+      never: ['div[class*="end-card-panel-"] button#close-btn'],
+    },
+    {
+      id: 'hulu',
+      name: 'Hulu',
+      hosts: ['hulu.com'],
+      matches: ['*://*.hulu.com/*'],
+      rules: [],
+      never: [],
+    },
+    {
+      id: 'appletv',
+      name: 'Apple TV+',
+      hosts: ['tv.apple.com'],
+      matches: ['*://tv.apple.com/*'],
+      rules: [],
+      never: [],
+    },
+    {
+      id: 'peacock',
+      name: 'Peacock',
+      hosts: ['peacocktv.com'],
+      matches: ['*://*.peacocktv.com/*'],
+      rules: [],
+      never: [],
+    },
+    {
+      id: 'plex',
+      name: 'Plex',
+      hosts: ['app.plex.tv'],
+      matches: ['*://app.plex.tv/*'],
+      rules: [],
+      never: [],
+    },
+    {
+      id: 'hidive',
+      name: 'HIDIVE',
+      hosts: ['hidive.com'],
+      matches: ['*://*.hidive.com/*'],
+      rules: [],
+      never: [],
+    },
+    {
+      id: 'hotstar',
+      name: 'JioHotstar',
+      hosts: ['hotstar.com'],
+      matches: ['*://*.hotstar.com/*'],
+      rules: [],
+      never: [],
+    },
+  ];
+
+  /** Pseudo-site used on origins the user enabled themselves. */
+  const CUSTOM_SITE = { id: 'custom', name: 'This site', hosts: [], matches: [], rules: [], never: [] };
+
+  function hostMatches(hostname, suffix) {
+    return hostname === suffix || hostname.endsWith('.' + suffix);
+  }
+
+  /** The built-in site for a hostname, or null. */
+  function forHostname(hostname) {
+    const h = String(hostname || '').toLowerCase();
+    if (!h) return null;
+    for (const site of SITES) {
+      if (site.hosts.some((suffix) => hostMatches(h, suffix))) return site;
+    }
+    return null;
+  }
+
+  function byId(id) {
+    return SITES.find((s) => s.id === id) || null;
+  }
+
+  /** All manifest match patterns for built-in sites. */
+  function allMatches() {
+    return [...new Set(SITES.flatMap((s) => s.matches))];
+  }
+
+  S.sites = { SITES, CUSTOM_SITE, forHostname, byId, allMatches, hostMatches };
+})(globalThis);

@@ -66,6 +66,7 @@ page.
 ## Releases
 
 1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
-2. Tag `vX.Y.Z` and push the tag. The release workflow runs the tests and
-   publishes a GitHub release with `saltum.user.js` attached. Installed
-   copies update from there (`@updateURL`).
+2. On GitHub, publish a release tagged `vX.Y.Z` (the tag is created with
+   it), with that CHANGELOG section as its notes. The release workflow runs
+   the tests and attaches the built `saltum.user.js`. Installed copies
+   update from there (`@updateURL`).

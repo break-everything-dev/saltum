@@ -1,12 +1,13 @@
 name: Release
 
-# Push a tag like v1.2.0 (matching package.json) to publish a release with
-# saltum.user.js attached. The script's @updateURL points at the latest
-# release, so managers pick the new version up on their next update check.
+# Publishing a GitHub release tagged vX.Y.Z (matching package.json) runs the
+# tests and attaches the built saltum.user.js to it. The script's @updateURL
+# points at the latest release, so managers pick it up on their next update
+# check. (Creating the release also creates its tag.)
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -16,25 +17,25 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Check the tag matches package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          test "v${version}" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != v${version}"; exit 1; }
+          test "v${version}" = "${TAG}" || { echo "tag ${TAG} != v${version}"; exit 1; }
       - run: npm run test:unit
       - run: npm run lint
       - run: npm run test:deps
       - run: npm run test:e2e
-      - name: Publish
+      - name: Attach saltum.user.js
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          # Release notes: the CHANGELOG section for this version.
-          awk -v v="## ${version}" '$0 ~ "^## " { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/saltum.user.js \
-            --title "Saltum ${GITHUB_REF_NAME}" --notes-file notes.md
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/saltum.user.js --clobber

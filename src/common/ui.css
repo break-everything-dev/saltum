@@ -1,0 +1,74 @@
+/* Saltum: shared styles for the popup, options and demo pages. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --bg-soft: #f4f3fb;
+  --fg: #1d1b2e;
+  --muted: #64607a;
+  --line: #e3e0f0;
+  --accent: #5b3fd6;
+  --accent-fg: #ffffff;
+  --ok: #2f7d32;
+  --warn: #9a5b00;
+  --track: #cfcbe0;
+  --knob: #ffffff;
+  --lime: #c4f04d;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17151f;
+    --bg-soft: #221f2d;
+    --fg: #ecebf3;
+    --muted: #a19db5;
+    --line: #322e40;
+    --accent: #9b87ff;
+    --accent-fg: #120e24;
+    --ok: #8fd694;
+    --warn: #f0b860;
+    --track: #45405a;
+    --knob: #f4f3fb;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+/* switch */
+.switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex: none; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch .track {
+  width: 38px; height: 22px; border-radius: 999px; background: var(--track);
+  position: relative; transition: background 120ms ease;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--knob); transition: transform 120ms ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(16px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled + .track { opacity: 0.45; }
+
+/* buttons */
+.btn {
+  font: inherit; font-weight: 600; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg-soft); color: var(--fg);
+}
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.btn:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-weight: 600; }
+
+/* toggle rows */
+.row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .text { flex: 1; min-width: 0; }
+.row .text strong { display: block; font-weight: 600; }
+.row .text small { display: block; color: var(--muted); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .switch .track, .switch .track::after { transition: none; }
+}

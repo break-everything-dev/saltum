@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saltum</title>
+    <link rel="stylesheet" href="../common/ui.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img src="../icons/icon-32.png" alt="" width="24" height="24" />
+      <h1>Saltum</h1>
+      <label class="switch" title="Turn Saltum on or off everywhere">
+        <input type="checkbox" id="enabled" />
+        <span class="track" aria-hidden="true"></span>
+        <span class="sr">Saltum on</span>
+      </label>
+    </header>
+
+    <section id="here" class="here" aria-live="polite">
+      <div class="here-text">
+        <strong id="here-title">…</strong>
+        <span id="here-detail" class="muted"></span>
+      </div>
+      <label class="switch" id="here-switch-wrap" hidden>
+        <input type="checkbox" id="here-switch" />
+        <span class="track" aria-hidden="true"></span>
+        <span class="sr">On this site</span>
+      </label>
+      <button id="here-action" class="btn primary" hidden></button>
+    </section>
+
+    <section class="cats" id="cats" aria-label="What to skip"></section>
+
+    <footer class="foot">
+      <span id="stats" class="muted"></span>
+      <button id="open-options" class="link">Settings</button>
+    </footer>
+
+    <script src="../common/api.js"></script>
+    <script src="../common/settings.js"></script>
+    <script src="../common/sites.js"></script>
+    <script src="../common/ui.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

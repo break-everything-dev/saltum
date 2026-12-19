@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saltum settings</title>
+    <link rel="icon" href="../icons/icon-32.png" />
+    <link rel="stylesheet" href="../common/ui.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <img src="../icons/icon-128.png" alt="" width="56" height="56" />
+        <div>
+          <h1>Saltum</h1>
+          <p class="muted">Presses Skip Intro, Skip Recap and Skip Credits, so you don't have to.</p>
+        </div>
+      </header>
+
+      <section id="welcome" class="card banner" hidden>
+        <h2 id="welcome-title">Saltum is installed</h2>
+        <p id="welcome-text" class="muted"></p>
+        <div class="actions">
+          <button id="grant-all" class="btn primary" hidden>Allow on all supported sites</button>
+          <a class="btn" href="../demo/demo.html" target="_blank" rel="noopener">Try the demo player</a>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>General</h2>
+        <div id="general"></div>
+        <div class="row">
+          <span class="text">
+            <strong>Wait before pressing</strong>
+            <small>Leave the button on screen for a moment first, if you like seeing it.</small>
+          </span>
+          <select id="delay" aria-label="Wait before pressing">
+            <option value="0">No wait</option>
+            <option value="500">0.5 s</option>
+            <option value="1000">1 s</option>
+            <option value="2000">2 s</option>
+            <option value="3000">3 s</option>
+            <option value="5000">5 s</option>
+            <option value="10000">10 s</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>What to skip</h2>
+        <div id="categories"></div>
+        <p class="note muted">
+          Next episode only presses the end-card button that appears over the credits, never the player's
+          own next-episode control. Turn it off if you like post-credits scenes.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Streaming sites</h2>
+        <div id="sites"></div>
+        <p class="note muted">
+          Sites without their own rules are handled by reading the button text (in many languages), which
+          works as long as the site shows a real Skip button.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Your own sites</h2>
+        <p class="muted">For Emby, Jellyfin or Plex servers and any other player with skip buttons.</p>
+        <div id="custom"></div>
+        <form id="add-form" class="add">
+          <input id="add-url" type="url" placeholder="http://192.0.2.20:8080" aria-label="Site address" required />
+          <button class="btn" type="submit">Add site</button>
+        </form>
+        <p id="add-msg" class="note muted" role="status"></p>
+        <p class="note muted">Tip: you can also open the site and use “Enable on this site” in the toolbar popup.</p>
+      </section>
+
+      <section class="card">
+        <h2>Skipped so far</h2>
+        <div id="stats"></div>
+        <div class="actions"><button id="reset-stats" class="btn">Reset counters</button></div>
+      </section>
+
+      <section class="card">
+        <h2>Troubleshooting</h2>
+        <div id="advanced"></div>
+        <div class="actions">
+          <a class="btn" href="../demo/demo.html" target="_blank" rel="noopener">Open the demo player</a>
+          <a class="btn" href="https://github.com/break-everything-dev/saltum/issues" target="_blank" rel="noopener">Report a site that broke</a>
+        </div>
+      </section>
+
+      <footer class="muted">
+        <span id="version"></span> · Saltum makes no network requests and keeps everything in your browser.
+      </footer>
+    </main>
+
+    <script src="../common/api.js"></script>
+    <script src="../common/settings.js"></script>
+    <script src="../common/sites.js"></script>
+    <script src="../common/ui.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

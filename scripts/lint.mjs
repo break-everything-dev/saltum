@@ -1,50 +1,73 @@
 #!/usr/bin/env node
 /*
- * Lint: a syntax check of every script, then Mozilla's addons-linter on the
- * Firefox build (the same checks addons.mozilla.org runs). Expects
- * `npm run build` to have run first (`npm run lint` does that).
+ * Lint: syntax-check every script, check the built userscript (it parses,
+ * its metadata block is well formed) and the rules in AGENTS.md that a
+ * machine can check: no extension APIs or network calls in src/, and every
+ * source file starts with a comment saying what it's for.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from './build.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const problems = [];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.') || name === 'dist') continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (/\.(m?js)$/.test(name)) out.push(p);
+    else if (/\.m?js$/.test(name)) out.push(p);
   }
   return out;
 }
 
-let failed = false;
+// 1. Syntax.
 for (const file of walk(ROOT)) {
   try {
     execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
   } catch (e) {
-    failed = true;
-    process.stderr.write(`${file}\n${e.stderr}\n`);
+    problems.push(`${relative(ROOT, file)}: ${String(e.stderr).trim()}`);
   }
 }
-if (failed) process.exit(1);
-console.log('syntax: ok');
 
-const linter = join(ROOT, 'node_modules', '.bin', 'addons-linter');
+// 2. Source rules.
+for (const file of walk(join(ROOT, 'src'))) {
+  const rel = relative(ROOT, file);
+  const text = readFileSync(file, 'utf8');
+  if (!text.startsWith('/*')) problems.push(`${rel}: should start with a comment saying what it is for`);
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  if (/\b(chrome|browser)\.(runtime|storage|tabs|scripting|permissions)\b/.test(code)) problems.push(`${rel}: uses extension APIs`);
+  if (/\b(fetch|XMLHttpRequest|GM_xmlhttpRequest|WebSocket|sendBeacon)\b/.test(code)) problems.push(`${rel}: makes network requests`);
+  if (/\beval\s*\(|new Function\s*\(/.test(code)) problems.push(`${rel}: evaluates code`);
+}
+
+// 3. The built userscript.
+const file = build();
+const source = readFileSync(file, 'utf8');
 try {
-  const out = execFileSync(linter, ['--output', 'json', join(ROOT, 'dist', 'firefox')], { encoding: 'utf8' });
-  report(JSON.parse(out));
+  execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 } catch (e) {
-  if (e.stdout) report(JSON.parse(e.stdout));
-  else throw e;
+  problems.push(`dist/saltum.user.js: ${String(e.stderr).trim()}`);
+}
+const header = /^\/\/ ==UserScript==\n([\s\S]*?)\n\/\/ ==\/UserScript==\n/.exec(source);
+if (!header) problems.push('dist/saltum.user.js: missing metadata block');
+else {
+  const meta = header[1].split('\n').map((l) => /^\/\/ @(\S+)\s+(.+)$/.exec(l));
+  if (meta.some((m) => !m)) problems.push('dist/saltum.user.js: malformed metadata line');
+  const keys = meta.filter(Boolean).map((m) => m[1]);
+  for (const k of ['name', 'namespace', 'version', 'match', 'grant', 'run-at', 'downloadURL', 'updateURL']) {
+    if (!keys.includes(k)) problems.push(`dist/saltum.user.js: no @${k}`);
+  }
+  for (const m of meta.filter((x) => x && x[1] === 'match')) {
+    if (!/^(\*|https?):\/\/(\*|\*\.[a-z0-9.-]+|[a-z0-9.-]+)\/\S*$/.test(m[2])) problems.push(`bad @match ${m[2]}`);
+  }
 }
 
-function report(result) {
-  const { errors, warnings, notices } = result.summary;
-  for (const m of [...result.errors, ...result.warnings]) console.log(`${m._type}: ${m.code} ${m.file || ''} ${m.message}`);
-  console.log(`addons-linter: ${errors} errors, ${warnings} warnings, ${notices} notices`);
-  if (errors || warnings) process.exit(1);
+if (problems.length) {
+  for (const p of problems) console.error(p);
+  process.exit(1);
 }
+console.log(`lint: ok (${walk(ROOT).length} files, userscript ${Math.round(source.length / 1024)} KB)`);

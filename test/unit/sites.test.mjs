@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadPure, ROOT, SRC } from './helpers.mjs';
-import { CONTENT_JS, manifestFor } from '../../scripts/build.mjs';
+import { USERSCRIPT_JS, GRANTS, metadata } from '../../scripts/build.mjs';
 
 const S = loadPure();
 const { SITES, forHostname, allMatches } = S.sites;
@@ -69,37 +69,14 @@ test('next episode and still watching only come from explicit rules', () => {
   }
 });
 
-test('content script list is the same in build and background', () => {
-  const bg = readFileSync(join(SRC, 'background/background.js'), 'utf8');
-  const m = /const CONTENT_JS = \[([\s\S]*?)\];/.exec(bg);
-  assert.ok(m, 'CONTENT_JS in background.js');
-  const list = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-  assert.deepEqual(list, CONTENT_JS);
-  for (const f of CONTENT_JS) assert.ok(existsSync(join(SRC, f)), f);
-});
-
-test('manifests', () => {
-  for (const target of ['chrome', 'firefox']) {
-    const m = manifestFor(target);
-    assert.equal(m.manifest_version, 3);
-    assert.equal(m.version, JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
-    assert.deepEqual(m.host_permissions, [...allMatches()]);
-    assert.deepEqual(m.content_scripts[0].matches, [...allMatches()]);
-    assert.equal(m.content_scripts[0].all_frames, true);
-    assert.ok(!m.permissions.includes('tabs'), 'no tabs permission');
-    assert.ok(!m.host_permissions.includes('<all_urls>'));
-    const files = [
-      ...m.content_scripts[0].js,
-      m.action.default_popup,
-      m.options_ui.page,
-      ...Object.values(m.icons),
-      ...(m.background.scripts || [m.background.service_worker]),
-    ];
-    for (const f of files) assert.ok(existsSync(join(SRC, f)), `${target}: ${f}`);
-  }
-  assert.ok(manifestFor('chrome').background.service_worker);
-  const ff = manifestFor('firefox');
-  assert.ok(ff.background.scripts.at(-1).endsWith('background.js'));
-  assert.match(ff.browser_specific_settings.gecko.id, /^[a-z0-9._-]+@[a-z0-9._-]+$/i);
-  assert.deepEqual(ff.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
+test('userscript metadata matches the site table', () => {
+  const meta = metadata();
+  const get = (k) => meta.filter(([key]) => key === k).map(([, v]) => v);
+  assert.deepEqual(get('match'), [...allMatches()]);
+  assert.deepEqual(get('grant'), GRANTS);
+  assert.equal(get('version')[0], JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
+  assert.equal(get('run-at')[0], 'document-start');
+  assert.match(get('icon')[0], /^data:image\/png;base64,/);
+  assert.ok(!get('match').some((m) => m === '*://*/*' || m === '<all_urls>'), 'never every site');
+  for (const f of USERSCRIPT_JS) assert.ok(existsSync(join(SRC, f)), f);
 });

@@ -1,6 +1,7 @@
 /*
- * Saltum: settings schema, normalisation and storage helpers.
- * normalize() is pure and accepts anything; everything else needs S.api.
+ * Saltum: the settings schema and its normalisation.
+ * normalize() is pure and accepts anything (missing keys, wrong types, old
+ * versions); where settings are stored is up to the entry point.
  */
 (function (root) {
   'use strict';
@@ -19,13 +20,15 @@
     },
     stillWatching: {
       label: 'Keep watching',
-      hint: 'Answer "Are you still watching?" with Continue',
+      hint: 'Answer "Are you still watching?" with Continue (Netflix)',
       toast: 'Kept watching',
     },
   };
 
   const MAX_DELAY_MS = 10000;
-  const MAX_CUSTOM_SITES = 50;
+  const MAX_DISABLED_SITES = 100;
+  /** The waits offered in the menu, in milliseconds. */
+  const DELAY_CHOICES = [0, 1000, 2000, 3000, 5000];
 
   const DEFAULTS = Object.freeze({
     version: 1,
@@ -40,14 +43,13 @@
     delayMs: 0,
     toast: true,
     sites: Object.freeze({}),
-    customSites: Object.freeze([]),
+    disabledSites: Object.freeze([]),
     debug: false,
   });
 
   /**
-   * Key for a custom site: scheme and host, without the port
-   * ("http://192.0.2.20"). Browser match patterns can't name a port in
-   * Firefox, so a custom site covers every port on that host.
+   * Key for a site you added yourself: scheme and host, without the port
+   * ("http://192.0.2.20"). Switching Saltum off there covers every port.
    */
   function siteKey(value) {
     if (typeof value !== 'string') return null;
@@ -59,11 +61,6 @@
     } catch (_) {
       return null;
     }
-  }
-
-  /** Match pattern for a site key ("http://192.0.2.20/*"). */
-  function matchPattern(key) {
-    return `${key}/*`;
   }
 
   function bool(value, fallback) {
@@ -81,7 +78,7 @@
       delayMs: DEFAULTS.delayMs,
       toast: bool(r.toast, DEFAULTS.toast),
       sites: {},
-      customSites: [],
+      disabledSites: [],
       debug: bool(r.debug, DEFAULTS.debug),
     };
     for (const c of CATEGORIES) out.categories[c] = bool(cats[c], DEFAULTS.categories[c]);
@@ -95,13 +92,13 @@
       }
     }
 
-    if (Array.isArray(r.customSites)) {
+    if (Array.isArray(r.disabledSites)) {
       const seen = new Set();
-      for (const entry of r.customSites) {
+      for (const entry of r.disabledSites) {
         const key = siteKey(entry);
-        if (key && !seen.has(key) && seen.size < MAX_CUSTOM_SITES) {
+        if (key && !seen.has(key) && seen.size < MAX_DISABLED_SITES) {
           seen.add(key);
-          out.customSites.push(key);
+          out.disabledSites.push(key);
         }
       }
     }
@@ -113,50 +110,9 @@
     return settings.sites[siteId] !== false;
   }
 
-  // ---- storage (needs extension APIs) ----
-
-  function area() {
-    const storage = S.api && S.api.storage;
-    if (!storage) throw new Error('Saltum: storage API unavailable');
-    return storage.sync || storage.local;
-  }
-
-  async function load() {
-    let raw;
-    try {
-      raw = (await area().get('settings')).settings;
-    } catch (_) {
-      // storage.sync can be disabled by policy; fall back to local.
-      raw = (await S.api.storage.local.get('settings')).settings;
-    }
-    return normalize(raw);
-  }
-
-  async function saveAll(settings) {
-    const value = normalize(settings);
-    try {
-      await area().set({ settings: value });
-    } catch (_) {
-      await S.api.storage.local.set({ settings: value });
-    }
-    return value;
-  }
-
-  /** Read-modify-write. `mutate` gets a copy and may change it in place. */
-  async function update(mutate) {
-    const current = await load();
-    const copy = JSON.parse(JSON.stringify(current));
-    const result = mutate(copy);
-    return saveAll(result && typeof result === 'object' ? result : copy);
-  }
-
-  /** Call `cb(settings)` whenever the stored settings change. */
-  function onChange(cb) {
-    S.api.storage.onChanged.addListener((changes, areaName) => {
-      if (!changes.settings) return;
-      if (areaName !== 'sync' && areaName !== 'local') return;
-      cb(normalize(changes.settings.newValue));
-    });
+  /** Is a site you added yourself (by its siteKey) enabled? Default on. */
+  function customEnabled(settings, key) {
+    return !settings.disabledSites.includes(key);
   }
 
   S.settings = {
@@ -164,13 +120,10 @@
     CATEGORY_INFO,
     DEFAULTS,
     MAX_DELAY_MS,
+    DELAY_CHOICES,
     siteKey,
-    matchPattern,
     normalize,
     siteEnabled,
-    load,
-    saveAll,
-    update,
-    onChange,
+    customEnabled,
   };
 })(globalThis);

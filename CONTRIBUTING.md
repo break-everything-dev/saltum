@@ -16,35 +16,41 @@ npm ci
 ## Tests
 
 ```sh
-npm run test:unit   # fast: classifier, settings, site table, engine under jsdom
-npm run lint        # builds, syntax-checks, runs Mozilla's addons-linter
-npm run test:e2e    # builds first via `npm test`; real browsers
+npm run test:unit   # fast: classifier, settings, site table, engine, built script (jsdom)
+npm run lint        # syntax, the userscript's metadata, the rules in AGENTS.md
+npm run test:deps   # once: Chrome for Testing, Firefox, Violentmonkey, Tampermonkey
+npm run test:e2e    # builds, then the end-to-end suites
 ```
 
-The end-to-end tests load the built extension into **Chrome for Testing**
-and **Firefox**, serve small fixture pages under the real streaming
-hostnames through request interception (nothing goes to the real sites),
-and check what gets pressed and what must not be. They look for browsers
-in `.cache/browsers/` (and `CHROME_PATH` / `FIREFOX_PATH`):
+`test:deps` downloads into `.cache/` (gitignored): Chrome for Testing and
+Firefox through `@puppeteer/browsers`, the signed Violentmonkey and
+Tampermonkey packages from addons.mozilla.org, and Tampermonkey for Chrome
+from the Chrome Web Store's update service.
 
-```sh
-npx @puppeteer/browsers install chrome@stable --path .cache/browsers
-npx @puppeteer/browsers install firefox@stable --path .cache/browsers
-```
+The end-to-end suites:
 
-Branded Google Chrome ignores `--load-extension`, so use Chrome for
-Testing or Chromium. A browser that isn't found is skipped, not failed.
+* `test/e2e/managers.test.mjs` installs `dist/saltum.user.js` through the
+  manager's own install page (served from a local server), as a user would,
+  in Firefox + Violentmonkey, Firefox + Tampermonkey and Chrome +
+  Tampermonkey (with *Allow User Scripts* switched on). It then checks what
+  gets pressed on small fixture copies of each player, served under the
+  real hostnames through request interception; nothing goes to the real
+  sites. In Chrome it also drives Saltum's menu through Tampermonkey's
+  popup.
+* `test/e2e/userscript.test.mjs` runs the built script in plain Chrome and
+  Firefox with a stand-in for `GM_*`: quick, no managers needed.
 
-`npm test` runs unit tests, the build and the end-to-end tests.
+A browser or manager that isn't in `.cache/` (or `CHROME_PATH` /
+`FIREFOX_PATH`) is skipped, not failed. Branded Google Chrome doesn't load
+unpacked extensions from the command line any more; the tests use Chrome
+for Testing.
 
 ## Trying your build
 
-`node scripts/build.mjs` writes `dist/chrome`, `dist/firefox` and
-`dist/saltum.user.js`. Load
-`dist/chrome` with **Load unpacked** in `chrome://extensions`, or
-`dist/firefox/manifest.json` with **Load Temporary Add-on…** in
-`about:debugging#/runtime/this-firefox`. The demo player (settings →
-*Open the demo player*) is a quick check.
+`npm run build` writes `dist/saltum.user.js`. In your manager's dashboard,
+create a new script and paste it in, or serve the folder
+(`npx http-server dist`) and open the file's address to get the install
+page.
 
 ## Pull requests
 
@@ -54,16 +60,12 @@ Testing or Chromium. A browser that isn't found is skipped, not failed.
 * Keep personal details out of everything: code, fixtures, commit messages,
   issues and screenshots. Use neutral examples such as
   `http://192.0.2.20:8080`.
-* New permissions, new sites and anything that presses a new kind of button
+* New sites, new `@grant`s and anything that presses a new kind of button
   need a sentence in the pull request on why it's safe.
 
 ## Releases
 
 1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
-2. Tag `vX.Y.Z` and push the tag. The release workflow tests, packages and
-   publishes the Chrome and Firefox zips and the userscript.
-3. Optional: with the repository secrets `AMO_JWT_ISSUER` and
-   `AMO_JWT_SECRET` (an API key from addons.mozilla.org → Developer Hub →
-   Manage API Keys), the workflow also has Mozilla sign the Firefox package
-   as an unlisted add-on and attaches the signed `.xpi`, which Firefox
-   installs permanently.
+2. Tag `vX.Y.Z` and push the tag. The release workflow runs the tests and
+   publishes a GitHub release with `saltum.user.js` attached. Installed
+   copies update from there (`@updateURL`).

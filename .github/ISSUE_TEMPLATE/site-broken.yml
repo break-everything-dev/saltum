@@ -35,8 +35,9 @@ body:
   - type: input
     id: browser
     attributes:
-      label: Browser and Saltum version
-      placeholder: Firefox 147, Saltum 1.0.0
+      label: Browser, userscript manager and Saltum version
+      description: Saltum's version is shown next to it in the manager's dashboard.
+      placeholder: Firefox 147, Violentmonkey 2.x, Saltum 1.0.0
   - type: textarea
     id: html
     attributes:
@@ -45,5 +46,5 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Console lines starting with [Saltum] (with logging switched on in settings)
+      label: Console lines starting with [Saltum] (switch on "Log to the browser console" in the manager's menu)
       render: text

@@ -1,4 +1,4 @@
-// Test helpers: load Saltum's classic scripts into a jsdom window.
+// Test helpers: load Saltum's source files into a jsdom window or a VM.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const SRC = join(ROOT, 'src');
 
-const DEFAULT_SCRIPTS = ['common/api.js', 'common/settings.js', 'common/sites.js', 'common/patterns.js', 'content/engine.js', 'content/toast.js'];
+const DEFAULT_SCRIPTS = ['core/namespace.js', 'core/settings.js', 'core/sites.js', 'core/patterns.js', 'core/engine.js', 'core/toast.js'];
 
 /** A jsdom window with Saltum's scripts loaded. */
 export function makeWindow(html = '<!doctype html><html><body></body></html>', { url = 'https://www.netflix.com/watch/1', scripts = DEFAULT_SCRIPTS } = {}) {
@@ -19,7 +19,7 @@ export function makeWindow(html = '<!doctype html><html><body></body></html>', {
 }
 
 /** Load scripts into a bare VM context (no DOM) and return its Saltum. */
-export function loadPure(scripts = ['common/api.js', 'common/settings.js', 'common/sites.js', 'common/patterns.js']) {
+export function loadPure(scripts = ['core/namespace.js', 'core/settings.js', 'core/sites.js', 'core/patterns.js']) {
   const ctx = vm.createContext({ URL });
   for (const s of scripts) vm.runInContext(readFileSync(join(SRC, s), 'utf8'), ctx, { filename: s });
   return ctx.Saltum;

@@ -45,23 +45,24 @@
   const CATEGORY_WORDS = {
     recap: [
       'recap', 'previously', 'previously on', 'summary',
-      'récap', 'résumé', 'riassunto', 'resumen', 'resumo', 'recapitulação',
+      'récap', 'récapitulatif', 'résumé', 'riassunto', 'riepilogo', 'resumen', 'resumo', 'recapitulação',
       'zusammenfassung', 'rückblick', 'samenvatting', 'terugblik',
-      'podsumowanie', 'özet', 'özeti', 'sammanfattning', 'resumé', 'yhteenveto',
-      'shrnutí', 'краткое содержание', 'ранее', 'пересказ', 'ملخص',
+      'podsumowanie', 'streszczenie', 'özet', 'özeti', 'sammanfattning', 'resumé', 'yhteenveto',
+      'shrnutí', 'краткое содержание', 'ранее', 'пересказ', 'ملخص', 'الملخص',
       'रीकैप', 'सारांश', 'rekap', 'ringkasan', 'tóm tắt',
       '前回', 'あらすじ', '요약', '지난 이야기', '回顾', '回顧', '前情提要', 'สรุป',
     ],
     intro: [
       'intro', 'introduction', 'opening', 'op', 'opening credits', 'title sequence', 'theme song',
       'introducción', 'introdução', 'introduzione', 'apertura', 'abertura', 'générique de début',
-      'vorspann', 'einleitung', 'wstęp', 'czołówk*', 'jenerik', 'jeneriği', 'intron', 'introen',
+      'vorspann', 'einleitung', 'wstęp', 'czołówk*', 'jenerik', 'jeneriği', 'giriş', 'girişi', 'intron', 'introen',
       'úvod', 'заставк*', 'вступлени*', 'المقدمة', 'مقدمة', 'इंट्रो', 'परिचय', 'pembuka', 'giới thiệu',
       'イントロ', 'オープニング', 'op曲', '소개', '인트로', '오프닝', '片头', '片頭', 'อินโทร',
     ],
     credits: [
       'credits', 'credit', 'end credits', 'ending', 'outro', 'ed', 'preview', 'next episode preview',
-      'générique de fin', 'générique', 'titoli di coda', 'crediti', 'créditos', 'abspann', 'nachspann',
+      // Not 'générique' alone: French sites use it for openings too.
+      'générique de fin', 'titoli di coda', 'crediti', 'créditos', 'abspann', 'nachspann',
       'aftiteling', 'napisy końcowe', 'eftertexter', 'rulletekster', 'lopputekstit', 'titulky',
       'титры', 'الشارة', 'क्रेडिट्स', 'क्रेडिट', 'kredit', 'danh đề',
       'エンディング', 'クレジット', '予告', '엔딩', '크레딧', '片尾', '演职员表', 'เครดิต',
@@ -74,7 +75,8 @@
     'ad', 'ads', 'advert*', 'anzeige', 'werbung', 'publicité', 'publicidad', 'pubblicità',
     'sponsor*', 'commercial', 'promo',
     'restart', 'start over', 'from the beginning', 'from beginning', 'rewatch', 'replay', 'rewind',
-    'go back', 'back to browse', 'back to browsing',
+    'go back', 'back', 'back to browse', 'back to browsing', 'back to series',
+    'close', 'dismiss', 'cancel', 'hide', 'not now', 'no thanks', 'episodes', 'more episodes', 'all episodes',
     'don t skip', 'dont skip', 'do not skip', 'no skip', 'watch intro', 'play intro',
   ];
 
@@ -86,14 +88,61 @@
     'restart', 'start over', 'rewatch', 'replay',
   ];
 
-  const NO_SPACE_SCRIPT =/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0e7f]/;
+  // What makes an end card's button "the next episode" rather than a
+  // recommendation (used by rules marked episodeOnly):
+  //  - a "next episode" phrase, or
+  //  - an episode word next to a number other than 1 ("Episode 4", "S2 E5",
+  //    "第5話", "5화", "ตอนที่ 5"). A bare "Episode V" is a film title, and
+  //    episode 1 is more often the start of another show than a next episode,
+  //    so neither counts (the site's own autoplay still handles those).
+  const NEXT_EPISODE_PHRASES = [
+    'next episode', 'next ep', 'épisode suivant', 'prochain épisode', 'episodio successivo',
+    'prossimo episodio', 'siguiente episodio', 'próximo episodio', 'próximo episódio',
+    'nächste folge', 'nächste episode', 'volgende aflevering', 'następny odcinek', 'sonraki bölüm',
+    'следующая серия', 'следующий эпизод', 'الحلقة التالية', 'अगला एपिसोड', 'tập tiếp theo',
+    '次のエピソード', '次の話', '다음 화', '다음 에피소드', '下一集', '下集', 'ตอนต่อไป',
+  ];
+  const EPISODE_NUMBERED = [
+    // word then number: "episode 4", "folge 12"
+    /(?:^| )(?:episode|ep|épisode|episodio|episódio|folge|aflevering|odcinek|серия|эпизод|حلقة|الحلقة|एपिसोड|tập|エピソード|에피소드) (\d{1,4})(?= |$)/u,
+    // number then word: "5 bölüm", "4 серия"
+    /(?:^| )(\d{1,4}) (?:bölüm|серия|folge)(?= |$)/u,
+    // codes: "e5", "s2e5", "ep12"
+    /(?:^| )(?:s\d{1,3} ?)?e(?:p)?(\d{1,4})(?= |$)/u,
+  ];
+  // Scripts without spaces: match on the text with spaces removed.
+  const EPISODE_NUMBERED_COMPACT = [/第?(\d{1,4})(?:話|话|集|화|회)/u, /ตอนที่(\d{1,4})/u];
+  // Cards that recommend rather than continue.
+  const RECOMMENDATION_WORDS = [
+    'because you watched', 'recommended', 'recommended for you', 'more like this', 'you may also like',
+    'you might also like', 'similar titles', 'trending', 'top picks', 'customers also watched',
+    'viewers also watched', 'recommandé', 'recommandés', 'empfohlen', 'empfehlungen', 'recomendado',
+    'recomendados', 'consigliati', 'aanbevolen', 'polecane', 'önerilen', 'рекомендуем',
+    'おすすめ', '추천', '推荐', '推薦', 'แนะนำ',
+  ];
+
+  // Labels of an end card's main button when the episode is named elsewhere
+  // on the card ("Play", "Next", "Up next").
+  const PLAY_WORDS = [
+    'play', 'next', 'up next', 'play next', 'watch now', 'start',
+    'reproducir', 'siguiente', 'lecture', 'suivant', 'abspielen', 'nächste', 'weiter',
+    'riproduci', 'successivo', 'reproduzir', 'próximo', 'afspelen', 'volgende',
+    'odtwórz', 'następny', 'oynat', 'sonraki', 'смотреть', 'следующ*', 'далее',
+    'تشغيل', 'التالي', 'चलाएं', 'अगला', '再生', '次へ', '재생', '다음', '播放', '下一',
+  ];
+
+  const NO_SPACE_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0e7f]/;
 
   /** Lower-case, Unicode-normalised, punctuation-free, single-spaced text. */
   function normalizeText(text) {
     return String(text == null ? '' : text)
       .normalize('NFC')
       .replace(/([a-z])([A-Z])/g, '$1 $2') // camelCase attribute values
-      .toLocaleLowerCase()
+      // Not toLocaleLowerCase(): in a Turkish locale "SKIP INTRO" would
+      // become "skıp ıntro". Fold Turkish dotted/dotless i instead.
+      .toLowerCase()
+      .replace(/i\u0307/g, 'i')
+      .replace(/ı/g, 'i')
       .replace(/[\u2019'`´]/g, ' ')
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
@@ -115,6 +164,9 @@
     skip: compileList(SKIP_WORDS),
     exclude: compileList(EXCLUDE),
     excludeAttr: compileList(EXCLUDE_ATTR),
+    nextEpisode: compileList(NEXT_EPISODE_PHRASES),
+    recommend: compileList(RECOMMENDATION_WORDS),
+    play: compileList(PLAY_WORDS),
     recap: compileList(CATEGORY_WORDS.recap),
     intro: compileList(CATEGORY_WORDS.intro),
     credits: compileList(CATEGORY_WORDS.credits),
@@ -154,6 +206,38 @@
     return hits.length ? hits[0] : null;
   }
 
+  /**
+   * Does the text point at the next episode: a "next episode" phrase, or an
+   * episode number other than 1, and no recommendation wording?
+   */
+  function mentionsEpisode(text) {
+    const n = normalizeText(text);
+    if (!n || anyMatch(COMPILED.recommend, n)) return false;
+    if (anyMatch(COMPILED.nextEpisode, n)) return true;
+    const numbers = [];
+    for (const re of EPISODE_NUMBERED) {
+      const m = re.exec(n);
+      if (m) numbers.push(Number(m[1]));
+    }
+    const compact = n.replace(/ /g, '');
+    for (const re of EPISODE_NUMBERED_COMPACT) {
+      const m = re.exec(compact);
+      if (m) numbers.push(Number(m[1]));
+    }
+    return numbers.some((x) => x > 1);
+  }
+
+  /** Is this a short "Play" / "Next" style label? */
+  function isPlayLabel(text) {
+    const n = normalizeText(text);
+    return !!n && n.length <= 30 && anyMatch(COMPILED.play, n) && !anyMatch(COMPILED.exclude, n);
+  }
+
+  /** Does an end-card button's own label say it plays the next episode? */
+  function isEpisodeLabel(text) {
+    return mentionsEpisode(text) && !anyMatch(COMPILED.exclude, normalizeText(text));
+  }
+
   /** True when any of the given labels (text, aria-label, title) is excluded. */
   function isExcludedText(...parts) {
     return parts.some((p) => p && anyMatch(COMPILED.exclude, normalizeText(p)));
@@ -171,6 +255,9 @@
     EXCLUDE_ATTR,
     normalizeText,
     classify,
+    isEpisodeLabel,
+    mentionsEpisode,
+    isPlayLabel,
     isExcludedText,
     isExcludedAttr,
   };

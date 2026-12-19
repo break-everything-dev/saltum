@@ -1,8 +1,8 @@
 /*
  * Saltum: the detection and clicking engine.
  *
- * Pure DOM code with no extension APIs, so it runs unchanged in content
- * scripts, in the demo page and under jsdom in unit tests. Everything it
+ * Pure DOM code with no browser-extension or userscript APIs, so it runs
+ * unchanged in the userscript and under jsdom in unit tests. Everything it
  * needs from the outside comes in through the constructor options.
  */
 (function (root) {
@@ -11,11 +11,11 @@
 
   const CLICKABLE = 'button, [role="button"], a[href], input[type="button"], input[type="submit"]';
 
-  // Likely clickables for the generic text matcher.
+  // Likely clickables for the generic text matcher. No plain links: a link
+  // that happens to say "skip intro" could open a different title.
   const GENERIC_SELECTOR = [
     'button',
     '[role="button"]',
-    'a[href]',
     '[tabindex]:not([tabindex="-1"])',
     '[class*="skip" i]',
     '[id*="skip" i]',
@@ -23,6 +23,9 @@
     '[data-uia*="skip" i]',
     '[aria-label*="skip" i]',
   ].join(',');
+
+  // Elements whose attribute changes can reveal a button.
+  const RELEVANT = 'button, [role="button"], [tabindex], [class*="skip" i], [data-uia], [data-testid]';
 
   // Roles and elements that are settings, not player buttons.
   const BAD_ROLES = new Set(['switch', 'checkbox', 'radio', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab', 'slider', 'textbox', 'combobox', 'listbox']);
@@ -34,15 +37,24 @@
 
   const DEFAULT_TIMING = {
     settleMs: 150, // a button must be usable this long before we click it
-    throttleMs: 150, // at most one mutation-driven scan per this interval
+    throttleMs: 200, // at most one mutation-driven scan per this interval
     pollMs: 1000, // periodic scan (shadow DOM, CSS-only visibility changes)
     retryMs: 1200, // re-click an element that is still there after this long
     maxAttempts: 3,
     cooldownMs: { intro: 3000, recap: 3000, credits: 3000, nextEpisode: 15000, stillWatching: 5000 },
   };
 
-  // Single-shot categories: never press the same button twice.
+  // Single-shot categories: never press the same button twice, and at most
+  // once per episode (see `memory`).
   const NO_RETRY = new Set(['nextEpisode']);
+  // Categories that are pressed once per position in an episode: if the
+  // viewer goes back into a segment Saltum already skipped, they want to
+  // watch it, so Saltum leaves that button alone.
+  const ONCE_PER_POSITION = new Set(['intro', 'recap', 'credits']);
+  const MEMORY_LIMIT = 30;
+  // Next episode can't be pressed again on the same episode within this
+  // long; episodes are longer than this, so the next end card is fine.
+  const NEXT_EPISODE_MEMORY_MS = 10 * 60 * 1000;
 
   class Engine {
     /**
@@ -53,7 +65,7 @@
      * @param {function} [opts.onSkip]    called once per pressed button
      * @param {function} [opts.log]       debug logger
      * @param {function} [opts.now]       clock (ms)
-     * @param {object}   [opts.domApi]    chrome.dom, for closed shadow roots
+     * @param {object}   [opts.domApi]    {openOrClosedShadowRoot(el)}, for closed shadow roots
      * @param {function} [opts.measure]   el => DOMRect-like (tests)
      * @param {object}   [opts.timing]    overrides for DEFAULT_TIMING
      */
@@ -73,8 +85,9 @@
       this.roots = [this.doc];
       this.observed = new WeakSet();
       this.observers = [];
-      this.state = new WeakMap(); // element -> {firstSeen, attempts, lastAttempt}
+      this.state = new WeakMap(); // element -> {firstSeen, attempts, lastAttempt, label}
       this.cooldownUntil = {};
+      this.memory = new Map(); // episode key -> {category: {before, after}}
       this.badSelectors = new Set();
       this.running = false;
       this.lastScan = 0;
@@ -82,7 +95,10 @@
       this.pollTimer = null;
       this.wakeTimer = null;
       this.hasVideo = false;
-      this.onMutations = () => this.requestScan();
+      this.polls = 0;
+      this.onMutations = (records) => {
+        if (records.some((r) => this.isRelevant(r))) this.requestScan();
+      };
     }
 
     // ---------- lifecycle ----------
@@ -91,10 +107,7 @@
       if (this.running) return;
       this.running = true;
       this.refreshRoots();
-      this.pollTimer = this.win.setInterval(() => {
-        this.refreshRoots();
-        this.scan();
-      }, this.timing.pollMs);
+      this.pollTimer = this.win.setInterval(() => this.poll(), this.timing.pollMs);
       this.requestScan();
     }
 
@@ -111,14 +124,49 @@
       this.pollTimer = null;
     }
 
-    /** Throttled scan: immediately if idle long enough, else once at the end. */
+    /**
+     * Throttled scan: at most one per throttle interval, and when the
+     * browser is idle (within 250 ms) so busy pages don't stutter.
+     */
     requestScan() {
       if (!this.running || this.scanTimer) return;
       const wait = Math.max(0, this.lastScan + this.timing.throttleMs - this.now());
       this.scanTimer = this.win.setTimeout(() => {
-        this.scanTimer = null;
-        this.scan();
+        const run = () => {
+          this.scanTimer = null;
+          this.scan();
+        };
+        if (typeof this.win.requestIdleCallback === 'function') this.win.requestIdleCallback(run, { timeout: 250 });
+        else run();
       }, wait);
+    }
+
+    /**
+     * The once-a-second tick: re-discover shadow roots every other tick
+     * (walking a big page isn't free), then scan when the browser is idle.
+     * Nothing at all on pages a site's guard rules out.
+     */
+    poll() {
+      if (!this.running || !this.guardOk()) return;
+      this.polls += 1;
+      if (this.polls % 2 === 1) this.refreshRoots();
+      this.requestScan();
+    }
+
+    /**
+     * Is a mutation worth a scan? New or removed nodes always are. An
+     * attribute change only when it's on, or around, something that could
+     * be a button: players animate unrelated elements all the time.
+     */
+    isRelevant(record) {
+      if (record.type !== 'attributes') return true;
+      const t = record.target;
+      if (!t || t.nodeType !== 1) return false;
+      try {
+        return t.matches(RELEVANT) || !!t.querySelector(RELEVANT);
+      } catch (_) {
+        return true;
+      }
     }
 
     /** Make sure a scan happens at (about) time `at`. */
@@ -180,7 +228,9 @@
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'disabled', 'aria-disabled', 'aria-label'],
+        // Not 'style': players animate it constantly (progress bars). Style-only
+        // changes are picked up by the once-a-second poll instead.
+        attributeFilter: ['class', 'hidden', 'aria-hidden', 'disabled', 'aria-disabled', 'aria-label'],
       });
       this.observers.push(mo);
     }
@@ -214,14 +264,63 @@
       return found;
     }
 
-    /** Accessible-ish label: aria-label, else title, else text content. */
+    /**
+     * Accessible-ish label: aria-label, aria-labelledby, text content, title,
+     * then the label of an icon inside (aria-label, alt or title).
+     */
     labelOf(el) {
-      const aria = el.getAttribute && el.getAttribute('aria-label');
+      if (!el.getAttribute) return '';
+      const aria = el.getAttribute('aria-label');
       if (aria && aria.trim()) return aria;
+      const by = el.getAttribute('aria-labelledby');
+      if (by) {
+        const rootNode = el.getRootNode();
+        const text = by
+          .split(/\s+/)
+          .map((id) => {
+            const ref = rootNode.getElementById ? rootNode.getElementById(id) : null;
+            return ref ? ref.textContent : '';
+          })
+          .join(' ')
+          .trim();
+        if (text) return text;
+      }
       const text = (el.textContent || '').trim();
       if (text) return text;
-      const title = el.getAttribute && el.getAttribute('title');
-      return title || '';
+      const title = el.getAttribute('title');
+      if (title && title.trim()) return title;
+      const inner = el.querySelector && el.querySelector('[aria-label], img[alt], [title]');
+      if (inner) return inner.getAttribute('aria-label') || inner.getAttribute('alt') || inner.getAttribute('title') || '';
+      return '';
+    }
+
+    /**
+     * The button's label mentions an episode, or it's a plain "Play"/"Next"
+     * button on a card that does. Never a Close or Back button on that card.
+     */
+    saysEpisode(el, label) {
+      if (S.patterns.isEpisodeLabel(label)) return true;
+      if (!S.patterns.isPlayLabel(label)) return false;
+      const card = el.parentElement;
+      const text = card ? (card.textContent || '').slice(0, 200) : '';
+      return !!text && S.patterns.mentionsEpisode(text);
+    }
+
+    /** A link that navigates somewhere (not "#" or "javascript:"). */
+    isNavigationLink(el) {
+      const a = el.closest && el.closest('a[href]');
+      if (!a) return false;
+      const href = (a.getAttribute('href') || '').trim();
+      return !(href === '' || href.startsWith('#') || /^javascript:/i.test(href));
+    }
+
+    /** Only run on pages that can have a player (see `guard` in sites.js). */
+    guardOk() {
+      const g = this.site.guard;
+      if (!g) return true;
+      const host = (this.win.location && this.win.location.hostname) || '';
+      if (!g.hosts.some((h) => host === h || host.endsWith('.' + h))) return true;
+      return !!this.doc.querySelector(g.css);
     }
 
     /** If a rule matched a wrapper, click the button inside it. */
@@ -249,6 +348,9 @@
             category = label.length <= RULE_MAX_TEXT ? S.patterns.classify(label) : null;
             if (!category) category = rule.fallback || null;
           }
+          // End cards that could also recommend something else: only press
+          // when the label says it's the next episode.
+          if (rule.episodeOnly && !this.saysEpisode(el, label)) continue;
           if (category) add(el, category, 'rule', label);
         }
       }
@@ -262,12 +364,22 @@
             if (!label || label.length > GENERIC_MAX_TEXT * 2) continue;
             if (S.patterns.normalizeText(label).length > GENERIC_MAX_TEXT) continue;
             const category = S.patterns.classify(label);
-            if (category && GENERIC_CATEGORIES.has(category)) matches.push({ el, category, label });
+            if (!category || !GENERIC_CATEGORIES.has(category)) continue;
+            if (this.isNavigationLink(el)) continue;
+            // A matching label inside a button (an icon, a <span>) means the
+            // button itself is what to press.
+            const target = el.closest('button, [role="button"]') || el;
+            if (target !== el && this.isNavigationLink(target)) continue;
+            matches.push({ el: target, category, label });
           }
         }
-        // Prefer the innermost element: clicking a wrapper misses the button's handler.
-        for (const m of matches) {
-          const hasInner = matches.some((o) => o !== m && m.el.contains(o.el));
+        // Prefer the innermost usable element: clicking a wrapper misses the
+        // button's handler, but an unusable inner element shouldn't hide a
+        // usable outer one.
+        const usable = matches.filter((m) => this.isUsable(m.el));
+        const pool = usable.length ? usable : matches;
+        for (const m of pool) {
+          const hasInner = pool.some((o) => o.el !== m.el && m.el.contains(o.el));
           if (!hasInner) add(m.el, m.category, 'text', m.label);
         }
       }
@@ -337,7 +449,7 @@
       if (!this.running) return null;
       this.lastScan = this.now();
       const cfg = this.getConfig() || {};
-      if (!cfg.enabled) return null;
+      if (!cfg.enabled || !this.guardOk()) return null;
 
       const now = this.now();
       const wait = this.timing.settleMs + Math.max(0, cfg.delayMs || 0);
@@ -352,16 +464,24 @@
         if (!this.isUsable(el)) {
           // Gone or hidden: forget it. Players reuse one element for several
           // prompts (intro now, recap later), so the next showing is new.
-          if (st) this.state.delete(el);
+          // Single-shot buttons stay remembered.
+          if (st && !(st.attempts > 0 && NO_RETRY.has(category))) this.state.delete(el);
           continue;
         }
+        // Same element, new prompt (e.g. "Skip Credits" became "Skip Recap"):
+        // treat it as a new button, with the usual wait.
+        if (st && st.attempts > 0 && st.label !== label && !NO_RETRY.has(category)) {
+          this.state.delete(el);
+          st = null;
+        }
         if (!st) {
-          st = { firstSeen: now, attempts: 0, lastAttempt: 0 };
+          st = { firstSeen: now, attempts: 0, lastAttempt: 0, label };
           this.state.set(el, st);
         }
 
         if (st.attempts === 0) {
           if ((this.cooldownUntil[category] || 0) > now) continue;
+          if (this.alreadyHandled(category)) continue;
           if (now - st.firstSeen < wait) {
             earliestWake = Math.min(earliestWake, st.firstSeen + wait);
             continue;
@@ -391,6 +511,7 @@
 
       if (first) {
         this.cooldownUntil[category] = now + (this.timing.cooldownMs[category] || 3000);
+        this.remember(category, video, before);
         this.log('pressing', category, 'via', cand.source, JSON.stringify(cand.label));
         el.click();
         this.onSkip({ category, source: cand.source, label: cand.label, element: el, video, before, at: now });
@@ -428,6 +549,64 @@
       if (W.PointerEvent) fire(W.PointerEvent, 'pointerup', pointer);
       fire(W.MouseEvent, 'mouseup');
       fire(W.MouseEvent, 'click');
+    }
+
+    // ---------- per-episode memory ----------
+
+    /**
+     * Identifies the episode playing: page path + media source. (Not the
+     * length: it can be unknown or still growing when Saltum presses.)
+     */
+    episodeKey(video) {
+      const path = (this.win.location && this.win.location.pathname) || '';
+      return video ? `${path}|${video.currentSrc || ''}` : path;
+    }
+
+    remember(category, video, before) {
+      const key = this.episodeKey(video);
+      let entry = this.memory.get(key);
+      if (!entry) {
+        entry = {};
+        this.memory.set(key, entry);
+        if (this.memory.size > MEMORY_LIMIT) this.memory.delete(this.memory.keys().next().value);
+      }
+      const mark = { before, after: null, video, at: this.now() };
+      entry[category] = mark;
+      // Where the skip landed, once the player has jumped.
+      if (video && ONCE_PER_POSITION.has(category)) {
+        this.win.setTimeout(() => {
+          try {
+            mark.after = video.currentTime;
+          } catch (_) {
+            /* gone */
+          }
+        }, 1500);
+      }
+    }
+
+    /**
+     * Was this already done for the episode playing now? Next episode: not
+     * again for the same episode within NEXT_EPISODE_MEMORY_MS (a slow page
+     * can never skip two episodes). Intro/recap/credits: not again while the
+     * viewer is back before the point Saltum skipped to (they rewound to
+     * watch it); a later segment of the same kind is fine, and so is a
+     * second try when the first press didn't move the video.
+     */
+    alreadyHandled(category) {
+      const video = this.mainVideo();
+      const entry = this.memory.get(this.episodeKey(video));
+      const mark = entry && entry[category];
+      if (!mark) return false;
+      if (NO_RETRY.has(category)) return this.now() - mark.at < NEXT_EPISODE_MEMORY_MS;
+      if (!ONCE_PER_POSITION.has(category) || !video || mark.video !== video) return false;
+      if (mark.before == null) return false;
+      if (mark.after != null && mark.after - mark.before < 2) return false; // the press didn't take
+      const landed = mark.after != null ? mark.after : mark.before;
+      if (video.currentTime <= landed + 5) {
+        this.log('left', category, 'alone: you went back to watch it');
+        return true;
+      }
+      return false;
     }
 
     /** The video most likely being watched: playing first, then largest. */

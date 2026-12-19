@@ -67,12 +67,17 @@ test('presses Skip Intro on Netflix, shows the note and counts it', async () => 
 test('menu toggles settings; a switched-off category is left alone', async () => {
   const { doc, store, menu } = run('https://www.netflix.com/watch/1');
   const labels = [...menu.values()].map((m) => m.label);
-  assert.ok(labels.includes('✓ Saltum on'), labels.join(' | '));
-  assert.ok(labels.includes('✓ On Netflix'));
-  assert.ok(labels.includes('✗ Keep watching'));
-  [...menu.values()].find((m) => m.label === '✓ Skip recap').fn();
+  assert.ok(labels.includes('✅ Saltum is on'), labels.join(' | '));
+  assert.ok(labels.includes('✅ On Netflix'));
+  assert.ok(labels.includes('⬜ Keep watching'));
+  assert.ok(labels.includes('⏱ Wait before pressing: none (change)'));
+  assert.equal(labels.length, 11, 'one entry per setting, no duplicates');
+  [...menu.values()].find((m) => m.label === '✅ Skip recap').fn();
   assert.equal(store.settings.categories.recap, false);
-  assert.ok([...menu.values()].some((m) => m.label === '✗ Skip recap'), 'menu rebuilt');
+  assert.ok([...menu.values()].some((m) => m.label === '⬜ Skip recap'), 'menu rebuilt');
+  [...menu.values()].find((m) => m.label.startsWith('⏱')).fn();
+  assert.equal(store.settings.delayMs, 1000);
+  assert.ok([...menu.values()].some((m) => m.label === '⏱ Wait before pressing: 1 s (change)'));
   let clicks = 0;
   const btn = doc.createElement('button');
   btn.dataset.uia = 'player-skip-recap';
@@ -105,4 +110,42 @@ test('stored settings are respected (master switch off)', async () => {
   doc.body.append(btn);
   await sleep(600);
   assert.equal(clicks, 0);
+});
+
+test('switching a self-added site off from the menu', async () => {
+  const { doc, store, menu } = run('http://192.0.2.20:8080/web/index.html');
+  const entry = [...menu.values()].find((m) => m.label === '✅ On 192.0.2.20');
+  assert.ok(entry, [...menu.values()].map((m) => m.label).join(' | '));
+  entry.fn();
+  assert.deepEqual(store.settings.disabledSites, ['http://192.0.2.20']);
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.textContent = 'Skip Intro';
+  btn.addEventListener('click', () => clicks++);
+  doc.body.append(btn);
+  await sleep(1300);
+  assert.equal(clicks, 0);
+});
+
+test('Apple TV+: closed shadow roots are made readable at document start', async () => {
+  const { win, doc } = run('https://tv.apple.com/us/episode/x');
+  // The page builds its player after the script started.
+  const host = doc.createElement('amp-player');
+  doc.body.append(host);
+  const sr = host.attachShadow({ mode: 'closed' });
+  assert.equal(host.shadowRoot, sr, 'same root, now reachable');
+  sr.innerHTML = '<div role="button" tabindex="0">Skip Intro</div>';
+  let clicks = 0;
+  sr.querySelector('div').addEventListener('click', () => clicks++);
+  await sleep(1300);
+  assert.equal(clicks, 1);
+  assert.equal(win.Element.prototype.attachShadow.name, 'attachShadow');
+});
+
+test('other sites keep closed shadow roots closed', () => {
+  const { doc } = run('https://www.netflix.com/watch/1');
+  const host = doc.createElement('x-player');
+  doc.body.append(host);
+  host.attachShadow({ mode: 'closed' });
+  assert.equal(host.shadowRoot, null);
 });

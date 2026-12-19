@@ -1,0 +1,75 @@
+# Sites: how Saltum finds buttons, and how to fix a site
+
+## How a button is found
+
+For the site you're on, Saltum first tries that site's **rules** in
+`src/common/sites.js`: CSS selectors for the player's skip buttons, using
+the most stable attributes the site has (`data-uia` on Netflix,
+`data-testid` on HBO Max and Crunchyroll, and so on). A rule either names
+its category (`intro`, `recap`, `credits`, `nextEpisode`, `stillWatching`)
+or says `auto`, meaning "read the button's label to decide", with a fallback
+for labels in a language Saltum doesn't know.
+
+If no rule matches and the page has a video, the **text matcher** looks at
+buttons and button-like elements. A short label with a *skip* word and an
+*intro / recap / credits* word, in any supported language
+(`src/common/patterns.js`), is a match. The text matcher can never press
+*next episode* or *still watching*: those words also appear on controls that
+are always on screen.
+
+Before pressing, Saltum checks that the button is visible, enabled and on
+screen, isn't a setting (switch, checkbox, menu item), isn't on the site's
+`never` list, and doesn't look like an ad, *Watch credits* or *Restart*.
+
+## Reporting a site that broke
+
+1. Open Saltum's settings and switch on **Log to the browser console**.
+2. Play the show to the point where the button appears.
+3. Open the browser console (F12 → Console) and copy the lines starting
+   with `[Saltum]`.
+4. Right-click the skip button → **Inspect**, and copy the button's
+   element (right-click it in the inspector → Copy → Outer HTML).
+5. [Open an issue](https://github.com/break-everything-dev/saltum/issues/new?template=site-broken.yml)
+   with the site, the button's label, and the two things above.
+
+Please remove anything personal before posting: profile names, e-mail
+addresses, and the address of your own server if it's a self-hosted site.
+
+## Fixing or adding a site
+
+1. Find the button in the inspector. Prefer attributes that describe what
+   it is (`data-uia="player-skip-intro"`, `data-testid="…skip…"`) over
+   generated class names (`css-1x2y3z`). If the button is inside a web
+   component, write `host-element >>> inner-selector` to step into its
+   shadow root.
+2. Add or edit the site in `src/common/sites.js`:
+
+   ```js
+   {
+     id: 'example',            // never rename: settings use it
+     name: 'Example+',
+     hosts: ['example.com'],   // runtime detection
+     matches: ['*://*.example.com/*'],
+     rules: [
+       { css: 'button[data-testid="skip-intro"]', category: 'intro' },
+       { css: '.skip-button', category: 'auto', fallback: 'intro' },
+       { css: '.end-card button.next', category: 'nextEpisode' },
+     ],
+     never: ['.end-card button.watch-credits'],
+   }
+   ```
+
+   Only give `nextEpisode` to buttons that exist **only** on the end card,
+   never to the player's permanent next-episode control (add that one to
+   `never` instead).
+3. Add a fixture: a minimal hand-written copy of the player's markup in
+   `test/e2e/fixtures/sites.mjs`, plus a test in
+   `test/e2e/extension.test.mjs`, and unit tests in
+   `test/unit/engine.test.mjs` for anything unusual.
+4. A new site needs a new host permission; mention that in the pull
+   request, since users are asked to allow it.
+5. `npm run test:unit && npm run lint && npm run test:e2e`.
+
+New languages for the text matcher go in `src/common/patterns.js`, with a
+test case in `test/unit/patterns.test.mjs`. Use the exact label the site
+shows.

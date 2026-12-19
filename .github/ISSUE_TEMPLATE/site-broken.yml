@@ -1,0 +1,49 @@
+name: A site stopped working
+description: Saltum doesn't press a skip button it should, or presses one it shouldn't.
+labels: [site]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! [docs/SITES.md](https://github.com/break-everything-dev/saltum/blob/main/docs/SITES.md#reporting-a-site-that-broke)
+        explains how to get the details below. Please remove anything personal
+        (profile names, e-mail addresses, your own server's address) before posting.
+  - type: input
+    id: site
+    attributes:
+      label: Site
+      placeholder: Netflix
+    validations:
+      required: true
+  - type: input
+    id: button
+    attributes:
+      label: Button label, as shown on screen
+      placeholder: Skip Intro
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What happened
+      options:
+        - It wasn't pressed
+        - Something else was pressed
+        - It was pressed more than once
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and Saltum version
+      placeholder: Firefox 147, Saltum 1.0.0
+  - type: textarea
+    id: html
+    attributes:
+      label: The button's HTML (Inspect → Copy → Outer HTML)
+      render: html
+  - type: textarea
+    id: log
+    attributes:
+      label: Console lines starting with [Saltum] (with logging switched on in settings)
+      render: text

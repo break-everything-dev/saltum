@@ -14,6 +14,9 @@
  *                            cards that might recommend something else)
  *   never     selectors that must never be clicked (checked on every candidate)
  *   guard     {hosts, css}: on those hosts, only run when `css` is on the page
+ *   stuckAtEnd {next}: after Saltum presses Skip Credits, if the player
+ *             sits frozen at the very end, press `next` (see engine.js,
+ *             watchStuckEnd); only for players known to get stuck
  *   openShadowRoots  make the page's closed shadow roots readable (see
  *             userscript/shadow.js); only for sites that need it
  *   generic   run the multilingual text matcher as a safety net (default true)
@@ -107,8 +110,12 @@
         { css: '[data-testid="skipButton"] [role="button"]', category: 'auto', fallback: 'intro' },
         { css: '[data-testid="skipButton"]', category: 'auto', fallback: 'intro' },
       ],
-      // The player's own "next episode" control is permanent: never press it.
+      // The player's own "next episode" control is permanent: never press it
+      // as a skip button...
       never: ['[data-testid="next-episode-button"]'],
+      // ...except when Skip Credits near the end leaves the player frozen at
+      // the very end, without its usual autoplay.
+      stuckAtEnd: { next: '[data-testid="next-episode-button"]' },
     },
     {
       id: 'paramountplus',

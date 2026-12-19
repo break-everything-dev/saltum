@@ -141,6 +141,24 @@ before that point and the player shows the button again, Saltum leaves it
 alone so they can watch. A later segment of the same kind, or a skip that
 didn't move the video, is pressed as usual.
 
+**Stuck at the end (`stuckAtEnd`, Crunchyroll).** Some players, when Skip
+Credits is pressed near the end, jump to the very end and freeze there
+without autoplaying. After Saltum presses Skip Credits on such a site, it
+watches the video (every 250 ms, for up to 90 s) and presses the player's
+own next-episode control, bypassing `never` for this one purpose, only if:
+
+1. the skip moved the video, and the first look after the jump finds it
+   within 2 s of the end (so nothing, a post-credits scene included, was
+   left; landing earlier ends the watch for good, even if normal playback
+   reaches the end later);
+2. the video then doesn't move for 8 s (the site's own autoplay goes first);
+3. the episode is the same (path and source unchanged) and the video is
+   still at the end (rewinding ends the watch);
+4. "Next episode" is switched on and wasn't already pressed for this episode.
+
+The press counts as a next episode in the memory above, so it can't happen
+twice. If there is no next-episode control (last episode), nothing happens.
+
 The press is `element.click()`. If the same element is still there and
 visible 1.2 s later, with the same label, Saltum presses again with a full
 pointer/mouse event sequence; after three attempts the element is ignored.

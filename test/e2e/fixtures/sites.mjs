@@ -36,6 +36,10 @@ button,[role=button]{padding:10px 16px;margin:6px;font-size:16px}</style></head>
 
 const videoArea = '<div id="player"><video></video><div id="controls"></div></div>';
 
+// A real 6-second video (a plain colour, made with ffmpeg for these tests),
+// for players whose behaviour depends on the video's position and length.
+const CLIP = 'data:video/webm;base64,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';
+
 export const FIXTURES = {
   'https://www.netflix.com/watch/80000001': page('Netflix', videoArea),
   'https://www.netflix.com/watch/80000002': page('Netflix', videoArea),
@@ -75,6 +79,30 @@ export const FIXTURES = {
     </script>`
   ),
   'https://www.hulu.com/watch/test': page('Hulu', videoArea),
+  // Crunchyroll's player when Skip Credits near the end leaves it frozen at
+  // the very end. __credits(secondsLeft) shows Skip Credits; pressing it
+  // jumps to `secondsLeft` before the end.
+  'https://www.crunchyroll.com/watch/GSTUCK/episode-5': page(
+    'Crunchyroll',
+    `<div id="player"><video muted playsinline src="${CLIP}"></video><div id="controls">
+       <button data-testid="next-episode-button" aria-label="Next Episode" data-name="cr-next"></button>
+     </div></div>`,
+    `<script>
+      document.addEventListener('DOMContentLoaded', () => window.__track(document));
+      window.__ready = () => { const v = document.querySelector('video'); return v.readyState >= 1 && isFinite(v.duration); };
+      window.__credits = (secondsLeft) => {
+        const v = document.querySelector('video');
+        v.currentTime = 1;
+        v.play().catch(() => {});
+        const box = window.__show('<button aria-label="Skip Credits" data-name="cr-skip"><svg data-testid="skip-intro-icon" width="10" height="10"></svg> SKIP CREDITS</button>');
+        const b = box.querySelector('button');
+        b.addEventListener('click', () => {
+          v.currentTime = Math.max(0, v.duration - secondsLeft);
+          box.remove();
+        });
+      };
+    </script>`
+  ),
   'https://www.example.org/video': page('Not a supported site', videoArea),
 };
 

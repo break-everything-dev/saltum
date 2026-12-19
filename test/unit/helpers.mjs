@@ -53,6 +53,7 @@ export function makeEngine(win, site, { config = {}, domApi = null, hidden = () 
   // Deterministic: no real timers.
   engine.wakeAt = () => {};
   engine.requestScan = () => {};
+  engine.startStuckTimer = () => {}; // tests call checkStuckEnd() themselves
   engine.running = true;
   return {
     engine,

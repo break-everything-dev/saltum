@@ -45,10 +45,10 @@
   const CATEGORY_WORDS = {
     recap: [
       'recap', 'previously', 'previously on', 'summary',
-      'récap', 'résumé', 'riassunto', 'resumen', 'resumo', 'recapitulação',
+      'récap', 'récapitulatif', 'résumé', 'riassunto', 'riepilogo', 'resumen', 'resumo', 'recapitulação',
       'zusammenfassung', 'rückblick', 'samenvatting', 'terugblik',
       'podsumowanie', 'özet', 'özeti', 'sammanfattning', 'resumé', 'yhteenveto',
-      'shrnutí', 'краткое содержание', 'ранее', 'пересказ', 'ملخص',
+      'shrnutí', 'краткое содержание', 'ранее', 'пересказ', 'ملخص', 'الملخص',
       'रीकैप', 'सारांश', 'rekap', 'ringkasan', 'tóm tắt',
       '前回', 'あらすじ', '요약', '지난 이야기', '回顾', '回顧', '前情提要', 'สรุป',
     ],
@@ -61,7 +61,8 @@
     ],
     credits: [
       'credits', 'credit', 'end credits', 'ending', 'outro', 'ed', 'preview', 'next episode preview',
-      'générique de fin', 'générique', 'titoli di coda', 'crediti', 'créditos', 'abspann', 'nachspann',
+      // Not 'générique' alone: French sites use it for openings too.
+      'générique de fin', 'titoli di coda', 'crediti', 'créditos', 'abspann', 'nachspann',
       'aftiteling', 'napisy końcowe', 'eftertexter', 'rulletekster', 'lopputekstit', 'titulky',
       'титры', 'الشارة', 'क्रेडिट्स', 'क्रेडिट', 'kredit', 'danh đề',
       'エンディング', 'クレジット', '予告', '엔딩', '크레딧', '片尾', '演职员表', 'เครดิต',
@@ -74,7 +75,8 @@
     'ad', 'ads', 'advert*', 'anzeige', 'werbung', 'publicité', 'publicidad', 'pubblicità',
     'sponsor*', 'commercial', 'promo',
     'restart', 'start over', 'from the beginning', 'from beginning', 'rewatch', 'replay', 'rewind',
-    'go back', 'back to browse', 'back to browsing',
+    'go back', 'back', 'back to browse', 'back to browsing', 'back to series',
+    'close', 'dismiss', 'cancel', 'hide', 'not now', 'no thanks', 'episodes', 'more episodes', 'all episodes',
     'don t skip', 'dont skip', 'do not skip', 'no skip', 'watch intro', 'play intro',
   ];
 
@@ -86,14 +88,37 @@
     'restart', 'start over', 'rewatch', 'replay',
   ];
 
-  const NO_SPACE_SCRIPT =/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0e7f]/;
+  // Words that show an end-card button leads to the next *episode* (not a
+  // recommendation for something else). Used by rules marked episodeOnly.
+  const EPISODE_WORDS = [
+    'episode', 'next episode', 'next ep', 'épisode', 'episodio', 'episódio', 'folge', 'aflevering', 'odcinek',
+    'bölüm', 'серия', 'эпизод', 'حلقة', 'الحلقة', 'एपिसोड', 'tập',
+    'エピソード', '話', '에피소드', '화', '集', 'ตอน',
+  ];
+  const EPISODE_CODE = /^(s\d{1,3})?(e|ep)\d{1,4}$/; // "E5", "S2E5", "ep12"
+
+  // Labels of an end card's main button when the episode is named elsewhere
+  // on the card ("Play", "Next", "Up next").
+  const PLAY_WORDS = [
+    'play', 'next', 'up next', 'play next', 'watch now', 'start',
+    'reproducir', 'siguiente', 'lecture', 'suivant', 'abspielen', 'nächste', 'weiter',
+    'riproduci', 'successivo', 'reproduzir', 'próximo', 'afspelen', 'volgende',
+    'odtwórz', 'następny', 'oynat', 'sonraki', 'смотреть', 'следующ*', 'далее',
+    'تشغيل', 'التالي', 'चलाएं', 'अगला', '再生', '次へ', '재생', '다음', '播放', '下一',
+  ];
+
+  const NO_SPACE_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0e7f]/;
 
   /** Lower-case, Unicode-normalised, punctuation-free, single-spaced text. */
   function normalizeText(text) {
     return String(text == null ? '' : text)
       .normalize('NFC')
       .replace(/([a-z])([A-Z])/g, '$1 $2') // camelCase attribute values
-      .toLocaleLowerCase()
+      // Not toLocaleLowerCase(): in a Turkish locale "SKIP INTRO" would
+      // become "skıp ıntro". Fold Turkish dotted/dotless i instead.
+      .toLowerCase()
+      .replace(/i\u0307/g, 'i')
+      .replace(/ı/g, 'i')
       .replace(/[\u2019'`´]/g, ' ')
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim();
@@ -115,6 +140,8 @@
     skip: compileList(SKIP_WORDS),
     exclude: compileList(EXCLUDE),
     excludeAttr: compileList(EXCLUDE_ATTR),
+    episode: compileList(EPISODE_WORDS),
+    play: compileList(PLAY_WORDS),
     recap: compileList(CATEGORY_WORDS.recap),
     intro: compileList(CATEGORY_WORDS.intro),
     credits: compileList(CATEGORY_WORDS.credits),
@@ -154,6 +181,24 @@
     return hits.length ? hits[0] : null;
   }
 
+  /** Does the text mention an episode ("Episode 4", "S2 E5", "次のエピソード")? */
+  function mentionsEpisode(text) {
+    const n = normalizeText(text);
+    if (!n) return false;
+    return anyMatch(COMPILED.episode, n) || n.split(' ').some((t) => EPISODE_CODE.test(t));
+  }
+
+  /** Is this a short "Play" / "Next" style label? */
+  function isPlayLabel(text) {
+    const n = normalizeText(text);
+    return !!n && n.length <= 30 && anyMatch(COMPILED.play, n) && !anyMatch(COMPILED.exclude, n);
+  }
+
+  /** Does an end-card button's own label say it plays the next episode? */
+  function isEpisodeLabel(text) {
+    return mentionsEpisode(text) && !anyMatch(COMPILED.exclude, normalizeText(text));
+  }
+
   /** True when any of the given labels (text, aria-label, title) is excluded. */
   function isExcludedText(...parts) {
     return parts.some((p) => p && anyMatch(COMPILED.exclude, normalizeText(p)));
@@ -171,6 +216,9 @@
     EXCLUDE_ATTR,
     normalizeText,
     classify,
+    isEpisodeLabel,
+    mentionsEpisode,
+    isPlayLabel,
     isExcludedText,
     isExcludedAttr,
   };

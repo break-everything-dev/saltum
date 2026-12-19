@@ -127,6 +127,21 @@ test('switching a self-added site off from the menu', async () => {
   assert.equal(clicks, 0);
 });
 
+test('Apple TV+: closed shadow roots are made readable at document start', async () => {
+  const { win, doc } = run('https://tv.apple.com/us/episode/x');
+  // The page builds its player after the script started.
+  const host = doc.createElement('amp-player');
+  doc.body.append(host);
+  const sr = host.attachShadow({ mode: 'closed' });
+  assert.equal(host.shadowRoot, sr, 'same root, now reachable');
+  sr.innerHTML = '<div role="button" tabindex="0">Skip Intro</div>';
+  let clicks = 0;
+  sr.querySelector('div').addEventListener('click', () => clicks++);
+  await sleep(1300);
+  assert.equal(clicks, 1);
+  assert.equal(win.Element.prototype.attachShadow.name, 'attachShadow');
+});
+
 test('other sites keep closed shadow roots closed', () => {
   const { doc } = run('https://www.netflix.com/watch/1');
   const host = doc.createElement('x-player');

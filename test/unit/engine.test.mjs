@@ -163,7 +163,7 @@ test('retries a button that survives the click, at most three times', () => {
   assert.equal(t.skips.length, 1, 'counted once');
 });
 
-test('next episode is pressed once and never retried or repeated within 15 s', () => {
+test('next episode: pressed once, never retried, never twice for the same episode', () => {
   const { win, doc, S } = setup('<button data-uia="next-episode-seamless-button">Next Episode</button>');
   let btn = doc.querySelector('button');
   const first = clickCounter(btn);
@@ -173,18 +173,26 @@ test('next episode is pressed once and never retried or repeated within 15 s', (
   t.advance(5000);
   t.scan();
   assert.equal(first.n, 1, 'no retry for next episode');
-  // The player re-renders a fresh button: still inside the cooldown.
+  // Hidden and shown again: the same element is never pressed twice.
+  btn.style.display = 'none';
+  t.scan();
+  btn.style.display = '';
+  t.advance(20000);
+  t.settleAndScan();
+  assert.equal(first.n, 1, 'same element, still once');
+  // The player re-renders a fresh button on the same episode, much later.
   btn.remove();
   doc.body.insertAdjacentHTML('beforeend', '<button data-uia="next-episode-seamless-button">Next Episode</button>');
   btn = doc.querySelector('button');
   const second = clickCounter(btn);
+  t.advance(60000);
   t.settleAndScan();
-  t.advance(4000);
-  t.scan();
-  assert.equal(second.n, 0, 'cooldown protects against skipping two episodes');
-  t.advance(15000);
-  t.scan();
-  assert.equal(second.n, 1, 'a genuinely new end card later is fine');
+  assert.equal(second.n, 0, 'the same episode never skips twice');
+  // The next episode is a different page (and video): its end card is fine.
+  win.history.pushState({}, '', '/watch/2');
+  t.advance(1000);
+  t.settleAndScan();
+  assert.equal(second.n, 1);
 });
 
 test('a reused element (Prime: intro now, recap later) is pressed each time it shows', () => {
@@ -227,7 +235,7 @@ test('Prime Video: auto rules classify by text, fall back to intro, skip ads', (
     assert.equal(clicks.n, 0, 'ads are excluded even via auto rules');
   }
   {
-    const { t, doc } = prime('<div class="atvwebplayersdk-nextupcard-button" role="button">Next Up</div><button id="atvwebplayersdk-next-episode-button">Next</button>');
+    const { t, doc } = prime('<div class="nextup-card"><span>Next up: S1 E3 The Return</span><div class="atvwebplayersdk-nextupcard-button" role="button">Play</div></div><button id="atvwebplayersdk-next-episode-button">Next</button>');
     const [card, bar] = [...doc.querySelectorAll('[role=button], button')].map(clickCounter);
     assert.equal(t.settleAndScan()?.category, 'nextEpisode');
     assert.equal(card.n, 1);
@@ -401,4 +409,148 @@ test('toast goes inside the fullscreen element', () => {
   const host2 = S.toast.show(doc, 'Skipped recap');
   assert.equal(host2.parentNode, doc.body);
   assert.equal(doc.querySelectorAll('saltum-toast').length, 1, 'one toast at a time');
+});
+
+// ---------- QA round 1 ----------
+
+test('the text matcher never follows links to other pages', () => {
+  const { win, doc, S } = setup(
+    '<video></video><a href="/watch/other-title" data-x="nav">Skip the Intro</a><a href="#" role="button" class="skip">Skip Intro</a>',
+    'https://www.hulu.com/watch/1'
+  );
+  const [nav, hash] = [...doc.querySelectorAll('a')].map(clickCounter);
+  const t = makeEngine(win, S.sites.byId('hulu'));
+  t.settleAndScan();
+  assert.equal(nav.n, 0, 'navigation link left alone');
+  assert.equal(hash.n, 1, 'a "#" link acting as a button is fine');
+});
+
+test('rewinding into a skipped intro lets you watch it; a later segment is still skipped', () => {
+  const { win, doc, S } = setup('<video></video><button data-uia="player-skip-intro">Skip Intro</button>');
+  const video = doc.querySelector('video');
+  let time = 30;
+  Object.defineProperty(video, 'currentTime', { get: () => time, set: (v) => (time = v) });
+  Object.defineProperty(video, 'paused', { value: false });
+  let btn = doc.querySelector('button');
+  btn.addEventListener('click', () => {
+    time = 95; // the player jumps past the intro
+    btn.remove();
+  });
+  const t = makeEngine(win, netflix(S));
+  t.settleAndScan();
+  // Where the skip landed is read 1.5 s later.
+  t.engine.memory.forEach((entry) => (entry.intro.after = 95));
+  // The viewer goes back to 40 s; the player shows Skip Intro again.
+  time = 40;
+  t.advance(10000);
+  doc.body.insertAdjacentHTML('beforeend', '<button data-uia="player-skip-intro">Skip Intro</button>');
+  btn = doc.querySelector('button');
+  const again = clickCounter(btn);
+  t.settleAndScan();
+  t.advance(5000);
+  t.scan();
+  assert.equal(again.n, 0, 'left alone: they went back to watch it');
+  // Much later in the episode, another "Skip Intro" (a second segment) is fine.
+  time = 900;
+  t.advance(5000);
+  t.scan();
+  assert.equal(again.n, 1);
+});
+
+test('a skip that did not move the video can be tried again on a new button', () => {
+  const { win, doc, S } = setup('<video></video><button data-uia="player-skip-intro">Skip Intro</button>');
+  const video = doc.querySelector('video');
+  let time = 30;
+  Object.defineProperty(video, 'currentTime', { get: () => time });
+  const btn = doc.querySelector('button');
+  btn.addEventListener('click', () => btn.remove()); // the click "worked" but nothing moved
+  const t = makeEngine(win, netflix(S));
+  t.settleAndScan();
+  t.engine.memory.forEach((entry) => (entry.intro.after = 31.5));
+  time = 32;
+  t.advance(4000);
+  doc.body.insertAdjacentHTML('beforeend', '<button data-uia="player-skip-intro">Skip Intro</button>');
+  const again = clickCounter(doc.querySelector('button'));
+  t.settleAndScan();
+  assert.equal(again.n, 1);
+});
+
+test('labels on icons and spans inside the real button', () => {
+  const cases = [
+    '<button class="skip-button"><span class="skip-button__label" style="pointer-events:none">Skip Intro</span></button>',
+    '<button class="player-btn"><svg aria-label="Skip intro" style="pointer-events:none"></svg></button>',
+    '<button class="player-btn"><img alt="Skip intro"></button>',
+    '<span id="lbl">Skip Intro</span><button class="player-btn" aria-labelledby="lbl"></button>',
+  ];
+  for (const html of cases) {
+    const { win, doc, S } = setup(`<video></video>${html}`, 'http://192.0.2.20/');
+    const c = clickCounter(doc.querySelector('button'));
+    const t = makeEngine(win, S.sites.CUSTOM_SITE);
+    t.settleAndScan();
+    assert.equal(c.n, 1, html);
+  }
+});
+
+test('end cards: only the button that plays the next episode', () => {
+  const { win, doc, S } = setup('<up-next-lite-v1></up-next-lite-v1>', 'https://www.disneyplus.com/play/x');
+  const sr = doc.querySelector('up-next-lite-v1').attachShadow({ mode: 'open' });
+  sr.innerHTML = '<div class="card"><p>Episode 5: The Return</p><button>Close</button><button>Back to series</button><button>Play</button></div>';
+  const [close, back, play] = [...sr.querySelectorAll('button')].map(clickCounter);
+  const t = makeEngine(win, S.sites.byId('disneyplus'));
+  assert.equal(t.settleAndScan()?.category, 'nextEpisode');
+  assert.deepEqual([close.n, back.n, play.n], [0, 0, 1]);
+});
+
+test('end cards recommending something else are left alone', () => {
+  const { win, doc, S } = setup(
+    '<div class="up-next"><p>Because you watched: A Different Movie</p><button data-testid="player-ux-up-next-button">Play</button></div>',
+    'https://play.hbomax.com/video/watch/x'
+  );
+  const c = clickCounter(doc.querySelector('button'));
+  const t = makeEngine(win, S.sites.byId('hbomax'));
+  t.settleAndScan();
+  assert.equal(c.n, 0);
+});
+
+test('a reused element with a new label waits like a new button', () => {
+  const { win, doc, S } = setup('<button class="atvwebplayersdk-skipelement-button">Skip Credits</button>');
+  const btn = doc.querySelector('button');
+  const clicks = clickCounter(btn);
+  const t = makeEngine(win, S.sites.byId('primevideo'), { config: { delayMs: 2000 } });
+  t.scan();
+  t.advance(2200);
+  t.scan();
+  assert.equal(clicks.n, 1);
+  btn.textContent = 'Skip Recap'; // still visible, new prompt
+  t.advance(1300);
+  t.scan();
+  assert.equal(clicks.n, 1, 'not a retry: it waits the full delay again');
+  t.advance(2200);
+  t.scan();
+  assert.equal(clicks.n, 2);
+  assert.deepEqual(t.skips.map((x) => x.category), ['credits', 'recap']);
+});
+
+test('Amazon pages: only where the Prime Video player is', () => {
+  {
+    const { win, doc, S } = setup('<video></video><button class="skip">Skip Intro</button>', 'https://www.amazon.com/Some-Gadget/dp/B000000000');
+    const c = clickCounter(doc.querySelector('button'));
+    makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+    assert.equal(c.n, 0, 'a product page with a video');
+  }
+  {
+    const { win, doc, S } = setup(
+      '<div class="webPlayerSDKContainer"><video></video><button class="atvwebplayersdk-skipelement-button">Skip Intro</button></div>',
+      'https://www.amazon.com/gp/video/detail/B000000000'
+    );
+    const c = clickCounter(doc.querySelector('button'));
+    makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+    assert.equal(c.n, 1, 'the Prime Video player');
+  }
+  {
+    const { win, doc, S } = setup('<button class="atvwebplayersdk-skipelement-button">Skip Intro</button>', 'https://www.primevideo.com/detail/x');
+    const c = clickCounter(doc.querySelector('button'));
+    makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+    assert.equal(c.n, 1, 'primevideo.com needs no guard');
+  }
 });

@@ -59,6 +59,11 @@ test('other languages', () => {
     '跳過片頭': 'intro',
     '跳过片尾': 'credits',
     'Lewati intro': 'intro',
+    'Salta riepilogo': 'recap',
+    'Passer le récapitulatif': 'recap',
+    'تخطي الملخص': 'recap',
+    'JENERİĞİ ATLA': 'intro', // Turkish capitals
+    'SKIP İNTRO': 'intro',
   };
   for (const [label, want] of Object.entries(cases)) assert.equal(classify(label), want, label);
 });
@@ -86,6 +91,7 @@ test('things that must not classify', () => {
     'Introduction to skipping', // no skip *word*
     'Skip to next episode',
     'Publicité · Passer',
+    'Passer le générique', // used for openings and endings alike
   ];
   for (const label of nothing) assert.equal(classify(label), null, String(label));
 });
@@ -110,4 +116,20 @@ test('normalizeText', () => {
   assert.equal(normalizeText('skipAdButton'), 'skip ad button');
   // Devanagari combining marks survive.
   assert.equal(normalizeText('इंट्रो छोड़ें'), 'इंट्रो छोड़ें'.normalize('NFC'));
+});
+
+test('next-episode wording', () => {
+  const { isEpisodeLabel, isPlayLabel, mentionsEpisode } = S.patterns;
+  for (const yes of ['Next Episode', 'Next episode in 5', 'Épisode suivant', 'Nächste Folge', 'S2 E5', 'Play E12', '次のエピソード', '다음 화', '下一集']) {
+    assert.equal(isEpisodeLabel(yes), true, yes);
+  }
+  for (const no of ['Next up', 'Play', 'Close', 'More Episodes', 'Back to series', 'Watch Credits', 'Because you watched']) {
+    assert.equal(isEpisodeLabel(no), false, no);
+  }
+  assert.equal(isPlayLabel('Play'), true);
+  assert.equal(isPlayLabel('Up Next'), true);
+  assert.equal(isPlayLabel('Close'), false);
+  assert.equal(isPlayLabel('Back'), false);
+  assert.equal(mentionsEpisode('Next up: S1 E3 The Return'), true);
+  assert.equal(mentionsEpisode('Because you watched: A Different Movie'), false);
 });

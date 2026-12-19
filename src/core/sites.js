@@ -5,12 +5,17 @@
  *   id        stable identifier used in settings (never rename)
  *   name      display name
  *   hosts     hostname suffixes this site covers (runtime detection)
- *   matches   manifest content-script match patterns (and host permissions)
+ *   matches   the userscript's @match patterns
  *   rules     ordered selector rules; first visible, allowed match wins
- *               css:      CSS selector; ">>>" descends into a host's shadow root
- *               category: a category id, or "auto" to classify by text
- *               fallback: category to use when "auto" text is unrecognised
+ *               css:         CSS selector; ">>>" descends into a host's shadow root
+ *               category:    a category id, or "auto" to classify by text
+ *               fallback:    category to use when "auto" text is unrecognised
+ *               episodeOnly: only press when the label says "episode" (end
+ *                            cards that might recommend something else)
  *   never     selectors that must never be clicked (checked on every candidate)
+ *   guard     {hosts, css}: on those hosts, only run when `css` is on the page
+ *   openShadowRoots  make the page's closed shadow roots readable (see
+ *             userscript/shadow.js); only for sites that need it
  *   generic   run the multilingual text matcher as a safety net (default true)
  *
  * The selectors are short identifiers used by the sites' players. Many were
@@ -51,8 +56,14 @@
       rules: [
         { css: '[class*="atvwebplayersdk-skipelement-button"]', category: 'auto', fallback: 'intro' },
         { css: 'button[class*="skipelement"]', category: 'auto', fallback: 'intro' },
-        { css: '[class*="atvwebplayersdk-nextupcard-button"]', category: 'nextEpisode' },
+        { css: '[class*="atvwebplayersdk-nextupcard-button"]', category: 'nextEpisode', episodeOnly: true },
       ],
+      // Amazon's own pages (shopping, product videos) only count when the
+      // Prime Video player is there.
+      guard: {
+        hosts: AMAZON_HOSTS,
+        css: '[class*="atvwebplayersdk"], .webPlayerSDKContainer, #dv-web-player',
+      },
       never: [
         '[class*="nextupcardhide-button"]',
         '[class*="adtimeindicator"]',
@@ -68,8 +79,8 @@
       rules: [
         { css: 'skip-overlay >>> skip-button >>> button', category: 'auto', fallback: 'intro' },
         { css: 'button.skip__button', category: 'auto', fallback: 'intro' },
-        { css: 'up-next-lite-v1 >>> button', category: 'nextEpisode' },
-        { css: 'button[data-testid="up-next-play-button"]', category: 'nextEpisode' },
+        { css: 'up-next-lite-v1 >>> button', category: 'nextEpisode', episodeOnly: true },
+        { css: 'button[data-testid="up-next-play-button"]', category: 'nextEpisode', episodeOnly: true },
       ],
       never: ['[data-testid="icon-restart"]'],
     },
@@ -81,8 +92,8 @@
       rules: [
         { css: '[data-testid="player-ux-skip-button"]', category: 'auto', fallback: 'intro' },
         { css: 'button[class*="SkipButton-"]', category: 'auto', fallback: 'intro' },
-        { css: '[data-testid="player-ux-up-next-button"]', category: 'nextEpisode' },
-        { css: 'button[class*="UpNextButton-"]', category: 'nextEpisode' },
+        { css: '[data-testid="player-ux-up-next-button"]', category: 'nextEpisode', episodeOnly: true },
+        { css: 'button[class*="UpNextButton-"]', category: 'nextEpisode', episodeOnly: true },
       ],
       never: ['button[class*="DismissButton-"]'],
     },
@@ -106,7 +117,7 @@
       matches: ['*://*.paramountplus.com/*'],
       rules: [
         { css: 'button.skip-button', category: 'auto', fallback: 'intro' },
-        { css: 'div[class*="end-card-panel-"] button.play-button', category: 'nextEpisode' },
+        { css: 'div[class*="end-card-panel-"] button.play-button', category: 'nextEpisode', episodeOnly: true },
       ],
       never: ['div[class*="end-card-panel-"] button#close-btn'],
     },
@@ -125,6 +136,8 @@
       matches: ['*://tv.apple.com/*'],
       rules: [],
       never: [],
+      // Its player is built from web components; reach closed ones too.
+      openShadowRoots: true,
     },
     {
       id: 'peacock',
@@ -181,7 +194,7 @@
     return SITES.find((s) => s.id === id) || null;
   }
 
-  /** All manifest match patterns for built-in sites. */
+  /** All @match patterns for built-in sites. */
   function allMatches() {
     return [...new Set(SITES.flatMap((s) => s.matches))];
   }

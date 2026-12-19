@@ -1,8 +1,9 @@
 # Instructions for AI coding agents
 
 You are working on **Saltum**, a Manifest V3 browser extension for Firefox
-and Chromium that presses Skip Intro, Skip Recap and Skip Credits buttons on
-streaming sites. Read `docs/dev/DESIGN.md` before changing code; it is the
+and Chromium (also built as a userscript for Tampermonkey/Violentmonkey)
+that presses Skip Intro, Skip Recap and Skip Credits buttons on streaming
+sites. Read `docs/dev/DESIGN.md` before changing code; it is the
 contract between the parts. `CONTRIBUTING.md` has the workflow and
 `docs/SITES.md` explains how to add or fix a site.
 
@@ -24,8 +25,10 @@ contract between the parts. `CONTRIBUTING.md` has the workflow and
 4. **No dependencies at runtime.** Plain JavaScript, no bundler, no
    frameworks. Dev dependencies are for tests and lint only.
 5. **One codebase.** Firefox and Chromium differ only in `manifest.json`,
-   which `scripts/build.mjs` writes. Use `Saltum.api` (never `chrome.*` or
-   `browser.*` directly in shared code).
+   which `scripts/build.mjs` writes; the userscript differs only in its
+   entry point. Use `Saltum.api` (never `chrome.*` or `browser.*` directly in
+   shared code), and keep `content/engine.js` and `content/toast.js` free
+   of extension APIs so the userscript can use them.
 6. **No copyrighted material.** No site logos, artwork or copied player
    code in the repo. Selectors and button labels are facts about a page;
    fixtures are minimal hand-written markup.
@@ -37,7 +40,7 @@ contract between the parts. `CONTRIBUTING.md` has the workflow and
 ```sh
 npm ci
 npm run test:unit        # node:test + jsdom
-npm run build            # dist/chrome and dist/firefox
+npm run build            # dist/chrome, dist/firefox, dist/saltum.user.js
 npm run test:e2e         # real Chrome and Firefox (see CONTRIBUTING.md)
 npm run lint             # addons-linter on the Firefox build + syntax check
 ```

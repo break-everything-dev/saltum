@@ -43,6 +43,14 @@ function findFirefox() {
 
 export const AVAILABLE = { chrome: findChrome(), firefox: findFirefox() };
 
+/** A browser without the extension (for the userscript tests). */
+export function launchPlain(kind) {
+  if (kind === 'chrome') {
+    return puppeteer.launch({ executablePath: AVAILABLE.chrome, headless: true, args: ['--no-sandbox', '--no-first-run'] });
+  }
+  return puppeteer.launch({ browser: 'firefox', executablePath: AVAILABLE.firefox, headless: true });
+}
+
 export async function launch(kind) {
   if (kind === 'chrome') {
     const browser = await puppeteer.launch({

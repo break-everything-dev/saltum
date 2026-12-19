@@ -39,7 +39,8 @@ Testing or Chromium. A browser that isn't found is skipped, not failed.
 
 ## Trying your build
 
-`node scripts/build.mjs` writes `dist/chrome` and `dist/firefox`. Load
+`node scripts/build.mjs` writes `dist/chrome`, `dist/firefox` and
+`dist/saltum.user.js`. Load
 `dist/chrome` with **Load unpacked** in `chrome://extensions`, or
 `dist/firefox/manifest.json` with **Load Temporary Add-on…** in
 `about:debugging#/runtime/this-firefox`. The demo player (settings →
@@ -60,7 +61,7 @@ Testing or Chromium. A browser that isn't found is skipped, not failed.
 
 1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
 2. Tag `vX.Y.Z` and push the tag. The release workflow tests, packages and
-   publishes the Chrome and Firefox zips.
+   publishes the Chrome and Firefox zips and the userscript.
 3. Optional: with the repository secrets `AMO_JWT_ISSUER` and
    `AMO_JWT_SECRET` (an API key from addons.mozilla.org → Developer Hub →
    Manage API Keys), the workflow also has Mozilla sign the Firefox package

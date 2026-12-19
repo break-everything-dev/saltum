@@ -2,10 +2,12 @@
 /*
  * Build Saltum for Chromium and Firefox.
  *
- *   node scripts/build.mjs            -> dist/chrome, dist/firefox
+ *   node scripts/build.mjs            -> dist/chrome, dist/firefox, dist/saltum.user.js
  *   node scripts/build.mjs --zip      -> also dist/saltum-<version>-<target>.zip
  *
- * The two builds share every file; only manifest.json differs.
+ * The two extension builds share every file; only manifest.json differs.
+ * The userscript bundles the same shared files and engine with its own
+ * entry point (src/userscript/main.js).
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -30,6 +32,18 @@ export const CONTENT_JS = [
 ];
 const BACKGROUND_COMMON = ['common/api.js', 'common/settings.js', 'common/sites.js'];
 
+// Bundled, in this order, into dist/saltum.user.js.
+export const USERSCRIPT_JS = [
+  'common/api.js',
+  'common/settings.js',
+  'common/sites.js',
+  'common/patterns.js',
+  'content/engine.js',
+  'content/toast.js',
+  'userscript/main.js',
+];
+const REPO = 'https://github.com/break-everything-dev/saltum';
+
 /** Load the site table from the source so the manifest can't drift from it. */
 export function loadSites() {
   const ctx = vm.createContext({});
@@ -50,7 +64,7 @@ export function manifestFor(target) {
     version: pkg.version,
     description:
       'Hands-free Skip Intro, Skip Recap and Skip Credits on streaming sites.',
-    homepage_url: 'https://github.com/break-everything-dev/saltum',
+    homepage_url: REPO,
     icons,
     action: { default_title: 'Saltum', default_popup: 'popup/popup.html', default_icon: icons },
     options_ui: { page: 'options/options.html', open_in_tab: true },
@@ -79,15 +93,59 @@ export function manifestFor(target) {
   return m;
 }
 
-export function build(targets = ['chrome', 'firefox'], { zip = false } = {}) {
+/** The userscript: metadata block + the shared files in a private scope. */
+export function userscriptSource() {
+  const sites = loadSites();
+  const meta = [
+    ['name', 'Saltum'],
+    ['namespace', REPO],
+    ['version', pkg.version],
+    ['description', 'Hands-free Skip Intro, Skip Recap and Skip Credits on streaming sites.'],
+    ['author', 'Saltum contributors'],
+    ['license', 'MIT'],
+    ['homepageURL', REPO],
+    ['supportURL', `${REPO}/issues`],
+    ['downloadURL', `${REPO}/releases/latest/download/saltum.user.js`],
+    ['updateURL', `${REPO}/releases/latest/download/saltum.user.js`],
+    ...[...sites.allMatches()].map((m) => ['match', m]),
+    ['grant', 'GM_getValue'],
+    ['grant', 'GM_setValue'],
+    ['grant', 'GM_registerMenuCommand'],
+    ['grant', 'GM_unregisterMenuCommand'],
+    ['grant', 'GM_addValueChangeListener'],
+    ['run-at', 'document-idle'],
+  ];
+  const width = Math.max(...meta.map(([k]) => k.length)) + 2;
+  const header = ['// ==UserScript==', ...meta.map(([k, v]) => `// @${k.padEnd(width)}${v}`), '// ==/UserScript=='].join('\n');
+  const body = USERSCRIPT_JS.map((f) => `// ---- ${f} ----\n${readFileSync(join(SRC, f), 'utf8').trim()}\n`).join('\n');
+  return `${header}
+
+// Saltum ${pkg.version}. Built from ${REPO}; edit the sources there, not this file.
+(function () {
+  'use strict';
+  // The shared files hang their namespace on \`globalThis\`. Give them a
+  // private one so nothing is added to the page's window.
+  const globalThis = { window: window, console: console };
+
+${body}
+})();
+`;
+}
+
+export function build(targets = ['chrome', 'firefox'], { zip = false, userscript = true } = {}) {
   mkdirSync(DIST, { recursive: true });
   const out = {};
+  if (userscript) {
+    const file = join(DIST, 'saltum.user.js');
+    writeFileSync(file, userscriptSource());
+    out.userscript = file;
+  }
   for (const target of targets) {
     const dir = join(DIST, target);
     rmSync(dir, { recursive: true, force: true });
     cpSync(SRC, dir, {
       recursive: true,
-      filter: (p) => !p.endsWith('.svg.src') && !/\/icons\/icon\.svg$/.test(p) && !p.endsWith('.DS_Store'),
+      filter: (p) => !/\/icons\/icon\.svg$/.test(p) && !/\/userscript(\/|$)/.test(p) && !p.endsWith('.DS_Store'),
     });
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifestFor(target), null, 2) + '\n');
     out[target] = dir;

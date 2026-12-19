@@ -60,7 +60,20 @@ src/
   popup/               toolbar popup
   options/             full settings page (also the welcome page)
   demo/                self-test player page that runs the real engine
+  userscript/main.js   entry point of the userscript build (replaces
+                       content/main.js, background, popup and options)
 ```
+
+The **userscript** (`dist/saltum.user.js`, for Tampermonkey and
+Violentmonkey) is a third build of the same code: `scripts/build.mjs`
+concatenates the shared files, the engine, the toast and
+`userscript/main.js` inside a function that gives them a private
+`globalThis`, so nothing is added to the page. Settings and counters live in
+the manager's storage (`GM_getValue`/`GM_setValue`) and are changed from
+its menu (`GM_registerMenuCommand`, top frame only). Built-in sites come
+from the metadata block's `@match` lines; pages the user adds as *user
+matches* in the manager run as custom sites. Without extension APIs it
+cannot reach closed shadow roots.
 
 Content scripts are classic scripts loaded in the order above; they share the
 `Saltum` namespace inside the extension's isolated world (never the page's).
@@ -173,5 +186,7 @@ is missing; on install, the options page opens as a welcome page if any are.
   resolution, shadow-root search, cooldowns, settings normalisation.
 * `npm run test:e2e` — loads the built extension into Chrome for Testing and
   Firefox, serves fixture pages under the real site hostnames through request
-  interception, and checks what gets clicked (and what must not be).
+  interception, and checks what gets clicked (and what must not be). The
+  userscript runs against the same fixtures with a stand-in for the
+  manager's `GM_*` functions.
 * `npm run lint` — `addons-linter` on the Firefox build, plus a syntax check.

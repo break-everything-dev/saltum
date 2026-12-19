@@ -28,12 +28,14 @@ jobs:
         run: |
           npx @puppeteer/browsers install chrome@stable --path .cache/browsers
           npx @puppeteer/browsers install firefox@stable --path .cache/browsers
-      - name: End-to-end tests (Chrome for Testing and Firefox)
+      - name: End-to-end tests (extension and userscript, Chrome for Testing and Firefox)
         run: npm run test:e2e
       - name: Package
         run: node scripts/build.mjs --zip
       - uses: actions/upload-artifact@v4
         with:
           name: saltum-builds
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/saltum.user.js
           if-no-files-found: error

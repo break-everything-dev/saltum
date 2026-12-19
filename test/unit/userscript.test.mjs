@@ -1,0 +1,108 @@
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { userscriptSource, USERSCRIPT_JS } from '../../scripts/build.mjs';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { SRC } from './helpers.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Each run() starts the engine's timers; close the windows so they stop.
+const open = [];
+afterEach(() => {
+  while (open.length) open.pop().close();
+});
+
+/** jsdom page with a fake userscript manager, running the built bundle. */
+function run(url, stored = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><video></video></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
+  const win = dom.window;
+  open.push(win);
+  // jsdom has no layout: give every element a real-looking box.
+  win.Element.prototype.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 50, width: 100, height: 40 });
+  const store = { ...stored };
+  const menu = new Map();
+  let nextId = 1;
+  win.GM_getValue = (k, d) => (k in store ? JSON.parse(JSON.stringify(store[k])) : d);
+  win.GM_setValue = (k, v) => {
+    store[k] = JSON.parse(JSON.stringify(v));
+  };
+  win.GM_registerMenuCommand = (label, fn) => {
+    const id = nextId++;
+    menu.set(id, { label, fn });
+    return id;
+  };
+  win.GM_unregisterMenuCommand = (id) => menu.delete(id);
+  win.GM_addValueChangeListener = () => 1;
+  win.eval(userscriptSource());
+  return { win, doc: win.document, store, menu };
+}
+
+test('bundle lists only existing files, has metadata and leaks nothing', () => {
+  for (const f of USERSCRIPT_JS) assert.ok(existsSync(join(SRC, f)), f);
+  const src = userscriptSource();
+  assert.match(src, /^\/\/ ==UserScript==/);
+  assert.match(src, /@match\s+\*:\/\/\*\.netflix\.com\/\*/);
+  assert.match(src, /@grant\s+GM_getValue/);
+  const { win } = run('https://www.netflix.com/watch/1');
+  assert.equal(win.Saltum, undefined, 'no namespace on the page window');
+});
+
+test('presses Skip Intro on Netflix, shows the note and counts it', async () => {
+  const { doc, store } = run('https://www.netflix.com/watch/1');
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.dataset.uia = 'player-skip-intro';
+  btn.textContent = 'Skip Intro';
+  btn.addEventListener('click', () => clicks++);
+  doc.body.append(btn);
+  await sleep(600);
+  assert.equal(clicks, 1);
+  assert.ok(doc.querySelector('saltum-toast'), 'toast shown');
+  await sleep(1700);
+  assert.equal(store.stats.counts.intro, 1);
+});
+
+test('menu toggles settings; a switched-off category is left alone', async () => {
+  const { doc, store, menu } = run('https://www.netflix.com/watch/1');
+  const labels = [...menu.values()].map((m) => m.label);
+  assert.ok(labels.includes('✓ Saltum on'), labels.join(' | '));
+  assert.ok(labels.includes('✓ On Netflix'));
+  assert.ok(labels.includes('✗ Keep watching'));
+  [...menu.values()].find((m) => m.label === '✓ Skip recap').fn();
+  assert.equal(store.settings.categories.recap, false);
+  assert.ok([...menu.values()].some((m) => m.label === '✗ Skip recap'), 'menu rebuilt');
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.dataset.uia = 'player-skip-recap';
+  btn.textContent = 'Skip Recap';
+  btn.addEventListener('click', () => clicks++);
+  doc.body.append(btn);
+  await sleep(600);
+  assert.equal(clicks, 0);
+});
+
+test('pages added as user matches work as custom sites (text matching)', async () => {
+  const { doc } = run('http://192.0.2.20:8080/web/index.html');
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.className = 'skip-button';
+  btn.textContent = 'Skip Intro';
+  btn.addEventListener('click', () => clicks++);
+  doc.body.append(btn);
+  await sleep(1300); // the text matcher waits for the video check on the poll
+  assert.equal(clicks, 1);
+});
+
+test('stored settings are respected (master switch off)', async () => {
+  const { doc } = run('https://www.netflix.com/watch/1', { settings: { enabled: false } });
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.dataset.uia = 'player-skip-intro';
+  btn.textContent = 'Skip Intro';
+  btn.addEventListener('click', () => clicks++);
+  doc.body.append(btn);
+  await sleep(600);
+  assert.equal(clicks, 0);
+});

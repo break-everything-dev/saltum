@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v1.2.0 (matching package.json) to publish a release with the
-# Chrome and Firefox packages. If the repository has the AMO_JWT_ISSUER and
+# Chrome and Firefox packages and the userscript. If the repository has the AMO_JWT_ISSUER and
 # AMO_JWT_SECRET secrets, the Firefox package is also signed by Mozilla as an
 # unlisted (self-distributed) add-on, so it installs permanently.
 
@@ -54,5 +54,5 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           # Release notes: the CHANGELOG section for this version.
           awk -v v="## ${version}" '$0 ~ "^## " { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.xpi \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.xpi dist/saltum.user.js \
             --title "Saltum ${GITHUB_REF_NAME}" --notes-file notes.md

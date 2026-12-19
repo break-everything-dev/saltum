@@ -16,3 +16,5 @@ First release.
 * On-screen confirmation, optional wait before pressing, time-saved
   counter, demo player.
 * Firefox 140+ and Chrome 121+ from one codebase; no network access.
+* Also built as a userscript (`saltum.user.js`) for Tampermonkey and
+  Violentmonkey, with its switches in the manager's menu.

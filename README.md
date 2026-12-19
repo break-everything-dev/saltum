@@ -11,7 +11,8 @@ Skip Credits, and if you want, the end-of-episode **Next episode** and the
 did, so you know it wasn't a ghost.
 
 * **Firefox and Chrome** (and Chromium, Edge, Brave, Vivaldi…) from one
-  codebase.
+  codebase, as an extension or as a userscript for Tampermonkey and
+  Violentmonkey.
 * **Works where the button lives:** in iframes, inside web components and
   shadow DOM, and in fullscreen.
 * **Careful.** It never presses Watch Credits, Restart, ad buttons, or a
@@ -50,10 +51,16 @@ something, please [open an issue](https://github.com/break-everything-dev/saltum
 
 ## Install
 
-Download the latest packages from
-[Releases](https://github.com/break-everything-dev/saltum/releases), or
-build them yourself (`npm ci && node scripts/build.mjs --zip`, which writes
-`dist/`).
+Saltum comes two ways, from the same code:
+
+* **the extension**, with a toolbar popup, a settings page, a demo player
+  and your own sites one click away; or
+* **the userscript**, if you already use Tampermonkey or Violentmonkey, or
+  want the quickest permanent install in Firefox.
+
+Download from [Releases](https://github.com/break-everything-dev/saltum/releases),
+or build them yourself (`npm ci && node scripts/build.mjs --zip`, which
+writes `dist/`).
 
 ### Firefox
 
@@ -83,10 +90,36 @@ button for it if anything is missing.
 Chrome 121 or newer is required. Pin the Saltum icon to the toolbar if you
 want quick access to the switches.
 
+### Userscript (Tampermonkey or Violentmonkey)
+
+1. Install [Violentmonkey](https://violentmonkey.github.io/) (open source)
+   or [Tampermonkey](https://www.tampermonkey.net/) in your browser.
+2. Open
+   [saltum.user.js from the latest release](https://github.com/break-everything-dev/saltum/releases/latest/download/saltum.user.js).
+   The manager shows an install page; choose **Install**. It updates itself
+   from the same address. (If the file just downloads instead, open the
+   manager's dashboard and use its *Install from URL* option with that
+   link.)
+3. In recent Chrome and Edge, the manager needs **Allow user scripts**
+   switched on in its details on `chrome://extensions`; the manager's own
+   help explains it.
+
+The switches live in the manager's menu (click its toolbar icon on a
+streaming page): Saltum on/off, on this site, each kind of button, and the
+confirmation note. To use it on your own server, open Saltum's settings in
+the manager and add the address under *User matches*, for example
+`http://192.0.2.20:8080/*`.
+
+Compared with the extension, the userscript can't reach buttons hidden in
+*closed* shadow DOM (a few players, such as Apple TV+, may use it) and has
+no settings page or demo player. Everything else is the same engine.
+
 ## Using it
 
 There's nothing to do: start an episode and watch. Every
-press shows a short note on screen ("Skipped intro").
+press shows a short note on screen ("Skipped intro"). The rest of this
+section is about the extension; the userscript's switches are in its
+manager's menu.
 
 * **The toolbar popup** has the main switch, one switch per kind of button,
   and a switch for the site you're on. On a site that isn't built in it

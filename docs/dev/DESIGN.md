@@ -173,11 +173,12 @@ reused for "Skip Credits" then "Skip Recap") counts as a new button.
 
 A userscript can't read closed shadow roots. For sites marked
 `openShadowRoots` (Apple TV+), `userscript/shadow.js` runs at
-document-start, if Saltum is switched on for the site, and wraps the page's `Element.prototype.attachShadow` so
-roots requested as closed are created open. The page gets the same root
-object; only `element.shadowRoot` stops being null. In Firefox, when the
-manager runs the script outside the page, the wrapper is exported with
-`exportFunction`. Where the page can't be reached, it does nothing.
+document-start, if Saltum is switched on for the site, and wraps the page's
+`Element.prototype.attachShadow` so roots requested as closed are created
+open. The page gets the same root object; only `element.shadowRoot` stops
+being null. In Firefox, when the manager runs the script outside the page,
+the wrapper is exported with `exportFunction`. Where the page can't be
+reached, it does nothing.
 
 Off means off: with Saltum off, or off for the site, `attachShadow` isn't
 touched. The switches are read once, at load, so a change takes effect on
@@ -223,8 +224,8 @@ switched off from the menu (scheme and host, any port).
 The manager's menu (`GM_registerMenuCommand`, top frame only, rebuilt after
 every change) has one entry per setting, each with a label that can be
 understood without the README and a longer tooltip (`title`; the category
-ones are the `hint`s in `core/settings.js`); `GM_addValueChangeListener` applies
-changes made in other tabs.
+ones are the `hint`s in `core/settings.js`). `GM_addValueChangeListener`
+applies changes made in other tabs.
 
 ## Adding or fixing a site
 

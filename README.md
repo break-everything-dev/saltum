@@ -17,8 +17,9 @@ manager such as [Tampermonkey](https://www.tampermonkey.net/) or
 [Violentmonkey](https://violentmonkey.github.io/), in Firefox, Chrome, Edge,
 Brave, Opera and the rest.
 
-* **Careful.** It never presses Watch Credits, Restart, ad buttons, links
-  to other titles, or a player's own permanent "next episode" control. Next
+* **Careful.** It never presses Watch Credits, Restart, ad buttons ([in more
+  than 40 languages](docs/SITES.md#ads-and-watch-credits)), links to other titles,
+  or a player's own permanent "next episode" control. Next
   episode is pressed at most once per episode, and only on end cards that
   say it's the next episode. Go back into an intro you skipped and Saltum
   lets you watch it.

@@ -318,6 +318,12 @@
       return !!text && S.patterns.mentionsEpisode(text);
     }
 
+    /** An element's own text, if it's short enough to be a button's. */
+    shortText(el) {
+      const text = (el.textContent || '').trim();
+      return text.length <= RULE_MAX_TEXT ? text : '';
+    }
+
     /** A link that navigates somewhere (not "#" or "javascript:"). */
     isNavigationLink(el) {
       const a = el.closest && el.closest('a[href]');
@@ -358,7 +364,12 @@
           const label = this.labelOf(el) || this.labelOf(matched);
           if (category === 'auto') {
             category = label.length <= RULE_MAX_TEXT ? S.patterns.classify(label) : null;
-            if (!category) category = rule.fallback || null;
+            // A label Saltum can't read is taken for the rule's fallback, but
+            // not if anything the button shows mentions advertising (its
+            // aria-label may only say "Skip").
+            if (!category && !S.patterns.isAdText(label, this.shortText(el), this.shortText(matched))) {
+              category = rule.fallback || null;
+            }
           }
           // End cards that could also recommend something else: only press
           // when the label says it's the next episode.

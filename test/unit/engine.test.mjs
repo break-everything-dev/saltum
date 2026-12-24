@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWindow, makeEngine, clickCounter } from './helpers.mjs';
+import { LANGUAGES } from './languages.mjs';
 
 function setup(html, url) {
   const win = makeWindow(`<!doctype html><html><body>${html}</body></html>`, url ? { url } : undefined);
@@ -751,4 +752,34 @@ test('the rescue is only for sites that need it (Netflix credits skip)', () => {
   t.settleAndScan();
   assert.equal(t.engine.stuckWatch, null);
   assert.equal(doc.querySelectorAll('button').length, 1);
+});
+
+// ---------- the ad safeguard behind site rules with a fallback ----------
+
+test('a fallback rule never presses "skip ad" or "watch credits", in any language', () => {
+  const press = (siteId, html) => {
+    const { win, doc, S } = setup(html, 'https://www.primevideo.com/detail/x');
+    const c = clickCounter(doc.querySelector('button'));
+    const t = makeEngine(win, S.sites.byId(siteId));
+    t.settleAndScan();
+    return c.n;
+  };
+  for (const [name, l] of Object.entries(LANGUAGES)) {
+    for (const label of [...l.ad, ...l.watch]) {
+      assert.equal(press('primevideo', `<button class="atvwebplayersdk-skipelement-button">${label}</button>`), 0, `${name}: ${label}`);
+    }
+  }
+  // Labels it can't read still mean Skip Intro on the player's own skip button.
+  assert.equal(press('primevideo', '<button class="atvwebplayersdk-skipelement-button">Ugrás</button>'), 1);
+  assert.equal(press('primevideo', '<button class="atvwebplayersdk-skipelement-button">Passer le générique</button>'), 1);
+});
+
+test('a fallback rule reads what the button shows, not only its aria-label', () => {
+  const { win, doc, S } = setup(
+    '<button class="atvwebplayersdk-skipelement-button" aria-label="Skip">Skip Ad</button>',
+    'https://www.primevideo.com/detail/x'
+  );
+  const c = clickCounter(doc.querySelector('button'));
+  makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+  assert.equal(c.n, 0);
 });

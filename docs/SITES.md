@@ -8,7 +8,8 @@ the most stable attributes the site has (`data-uia` on Netflix,
 `data-testid` on HBO Max and Crunchyroll, and so on). A rule either names
 its category (`intro`, `recap`, `credits`, `nextEpisode`, `stillWatching`)
 or says `auto`, meaning "read the button's label to decide", with a fallback
-for labels in a language Saltum doesn't know.
+for labels in a language Saltum doesn't know (see
+[Ads and Watch credits](#ads-and-watch-credits) for its limits).
 
 When the page has a video, the **text matcher** also looks at buttons and
 button-like elements (never plain links). A short label with a *skip* word
@@ -22,6 +23,29 @@ screen, isn't a setting (switch, checkbox, menu item), isn't on the site's
 `never` list, and doesn't look like an ad, *Watch credits*, *Close*, *Back*
 or *Restart*. It also remembers what it pressed in each episode (see
 `docs/dev/DESIGN.md`).
+
+### Ads and Watch credits
+
+Saltum never presses an ad's button. It recognises one by the words on it,
+so the protection is as wide as the word list (`AD_WORDS` in
+`src/core/patterns.js`):
+
+* **Every language Saltum can read skip buttons in:** English, French,
+  Italian, Spanish, Portuguese, German, Dutch, Polish, Turkish, Swedish,
+  Danish, Norwegian, Finnish, Czech, Slovak, Russian, Ukrainian, Arabic,
+  Hindi, Indonesian, Malay, Vietnamese, Filipino, Japanese, Korean, Chinese
+  and Thai. In these, buttons that mean *Watch credits* or *Watch intro*
+  are recognised and left alone as well.
+* **Ad words only:** Basque, Bengali, Bulgarian, Catalan, Croatian, Galician,
+  Greek, Hebrew, Hungarian, Icelandic, Latvian, Marathi, Persian, Romanian,
+  Serbian, Slovenian, Tamil, Telugu and Urdu.
+
+Everywhere, a button Saltum can't read is left alone, with one exception:
+on the tuned sites, a button matched by one of the player's own *skip*
+selectors (an `auto` rule) is taken for Skip Intro when its label is in a
+language Saltum doesn't know. An ad label outside the languages above, on
+one of those elements, would not be recognised. If you see that happen,
+please report it.
 
 ## Reporting a site that broke
 

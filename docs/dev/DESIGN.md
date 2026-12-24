@@ -123,7 +123,8 @@ A candidate is pressed only if all of these hold:
   visibility checks, non-zero size, inside the viewport), not `disabled`,
   not `aria-disabled`, not inside `[inert]`, and not `pointer-events: none`;
 * it is not a switch, checkbox, menu item, option, tab or form field;
-* its label and attributes match no exclusion: watch credits, ads/sponsors,
+* its label and attributes match no exclusion: watch credits, ads/sponsors
+  (in every language Saltum reads, see `docs/SITES.md`),
   back/close/restart/start over/rewatch, "don't skip";
 * it does not match the site's `never` selectors;
 * it has been visible for at least the settle time (150 ms) plus the user's

@@ -31,8 +31,9 @@ Brave, Opera and the rest.
   renames its buttons.
 * **Your own servers too:** Emby, Jellyfin or Plex at home, or any other
   site with skip buttons.
-* **Private.** No network requests, no analytics, no account. Settings stay
-  in your userscript manager.
+* **Private.** Saltum itself makes no network requests and has no analytics
+  or accounts. Settings stay in your userscript manager, which also fetches
+  updates ([details](#privacy)).
 
 ## Install
 
@@ -147,17 +148,71 @@ any player that shows a real Skip Intro / Skip Credits button works.
 
 ## Privacy
 
-Saltum runs only on the sites listed above and the ones you add, and only
-looks for skip buttons there. It makes no network requests at all and keeps
-only your settings and its counters, in the userscript manager's storage.
-The source is all here: about sixteen hundred lines of plain JavaScript
+Saltum runs only on the sites in the table above (for Amazon, on all the
+pages described there) and the ones you add, and only looks for skip buttons
+there. Its own code makes no network requests, collects nothing and sends
+nothing anywhere. It keeps your settings and its counters in the userscript
+manager's storage.
+
+Two things around it do use the network or have access of their own:
+
+* **Updates.** Your userscript manager downloads `saltum.user.js` from
+  GitHub from time to time to see if there's a new version, and installs it
+  if there is. That's the only network traffic connected with Saltum. GitHub
+  sees it like any other download. To switch it off, open Saltum in the
+  manager's dashboard, go to its *Settings* tab, and untick *Check for
+  updates* (Tampermonkey) or *Allow update* (Violentmonkey).
+* **The userscript manager** is separate software by other people, and as a
+  browser extension it can read and change every page you open. Saltum can't
+  run without one and has no say in what it does; it has its own permissions
+  and privacy policy, so pick one you trust.
+
+### Permissions
+
+What the script asks the manager for, and why:
+
+| Permission | Why |
+|---|---|
+| The listed sites (`@match`) | to be loaded there, and nowhere else |
+| `GM_getValue`, `GM_setValue` | remember your settings and the counters |
+| `GM_addValueChangeListener` | apply a changed setting in every open tab |
+| `GM_registerMenuCommand`, `GM_unregisterMenuCommand` | the switches in the manager's menu |
+| `unsafeWindow` | reach the page's own JavaScript; used only on Apple TV+, for the step described above |
+| Run at `document-start` | same reason: on Apple TV+ it has to happen before the player is built. Everywhere else Saltum waits for the page to be there first |
+
+The source is all here: about nineteen hundred lines of plain JavaScript
 with no dependencies.
+
+## Uninstall
+
+Everything Saltum has is inside your browser; it writes nothing anywhere
+else on your computer.
+
+1. **Remove the script** in the manager's dashboard. This also removes your
+   Saltum settings, its counters and any addresses you added for your own
+   servers, but not straight away: unless you've changed it, the manager
+   keeps a removed script with its data for 7 days, in case you change your
+   mind (Tampermonkey: *Trash*; Violentmonkey: *Recycle Bin*). Delete it
+   there too to get rid of everything now.
+2. **Undo the browser setting,** if you no longer use other userscripts and
+   the install steps had you change it. *Allow User Scripts* belongs to the
+   manager: switch it off in the manager's **Details** on
+   `chrome://extensions` (it also goes when you remove the manager).
+   *Developer mode*, which older versions asked for, is a switch for the
+   whole browser at the top right of `chrome://extensions`, and stays on
+   until you switch it off.
+3. **Remove the userscript manager** like any other browser extension, if
+   you installed it only for Saltum.
 
 ## The browser extension
 
-Saltum started as a browser extension (toolbar popup, settings page, demo
-player). That version is kept, unmaintained, on the
-[`extension` branch](https://github.com/break-everything-dev/saltum/tree/extension).
+Saltum started as a browser extension. That version is archived on the
+[`extension` branch](https://github.com/break-everything-dev/saltum/tree/extension)
+as part of the project's history. **Please don't install it.** It isn't
+maintained, and it has known safety problems that were only ever fixed in
+the userscript: among others, it can press a link that opens a different
+title, and it presses Skip Intro again when you go back to watch the intro.
+Its README lists them.
 
 ## Development
 

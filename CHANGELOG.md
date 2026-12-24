@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.2
+
+* Never presses an ad's button or "Watch credits" in any of the languages
+  Saltum reads. Before, that protection knew only some of them.
+* Amazon: Saltum sleeps on pages without the Prime Video player (no
+  scanning, no menu entries) and wakes when a player appears. The README
+  says exactly where it runs and how to leave Amazon out altogether.
+* Apple TV+: with Saltum switched off, the page is left completely alone.
+* The menu entries say what they do, with an explanation when you hover
+  over them. What they switch hasn't changed, and your settings are kept.
+* The script carries its full licence text, and a note that Saltum isn't
+  affiliated with the services it works on.
+* README: what the script asks permission for and why, how updates work and
+  how to turn them off, and how to uninstall.
+* New versions are published together with their file, so the install and
+  update link no longer fails for a few minutes around a release.
+
 ## 1.0.1
 
 * Crunchyroll: when Skip Credits near the end of an episode leaves the

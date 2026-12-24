@@ -13,7 +13,8 @@
  *               episodeOnly: only press when the label says "episode" (end
  *                            cards that might recommend something else)
  *   never     selectors that must never be clicked (checked on every candidate)
- *   guard     {hosts, css}: on those hosts, only run when `css` is on the page
+ *   guard     {hosts, css}: on those hosts, stay asleep until `css` is on the
+ *             page (see guardOk below)
  *   stuckAtEnd {next}: after Saltum presses Skip Credits, if the player
  *             sits frozen at the very end, press `next` (see engine.js,
  *             watchStuckEnd); only for players known to get stuck
@@ -61,8 +62,9 @@
         { css: 'button[class*="skipelement"]', category: 'auto', fallback: 'intro' },
         { css: '[class*="atvwebplayersdk-nextupcard-button"]', category: 'nextEpisode', episodeOnly: true },
       ],
-      // Amazon's own pages (shopping, product videos) only count when the
-      // Prime Video player is there.
+      // Amazon plays Prime Video titles on its ordinary /dp/ pages, the same
+      // addresses every product uses, so @match can't be narrower. Until the
+      // Prime Video player is there, Saltum leaves those pages alone.
       guard: {
         hosts: AMAZON_HOSTS,
         css: '[class*="atvwebplayersdk"], .webPlayerSDKContainer, #dv-web-player',
@@ -201,10 +203,24 @@
     return SITES.find((s) => s.id === id) || null;
   }
 
+  /**
+   * Can this page have the site's player? Always, unless the site has a
+   * `guard` for this host; then only while its selector matches. One look,
+   * no walking or observing of the page.
+   */
+  function guardOk(site, doc) {
+    const g = site.guard;
+    if (!g) return true;
+    const loc = doc.defaultView && doc.defaultView.location;
+    const host = (loc && loc.hostname) || '';
+    if (!g.hosts.some((h) => hostMatches(host, h))) return true;
+    return !!doc.querySelector(g.css);
+  }
+
   /** All @match patterns for built-in sites. */
   function allMatches() {
     return [...new Set(SITES.flatMap((s) => s.matches))];
   }
 
-  S.sites = { SITES, CUSTOM_SITE, forHostname, byId, allMatches, hostMatches };
+  S.sites = { SITES, CUSTOM_SITE, forHostname, byId, allMatches, hostMatches, guardOk };
 })(globalThis);

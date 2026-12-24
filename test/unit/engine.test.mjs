@@ -783,3 +783,76 @@ test('a fallback rule reads what the button shows, not only its aria-label', () 
   makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
   assert.equal(c.n, 0);
 });
+
+// ---------- pages a guard rules out ----------
+
+/** Runs `fn` with the window's timers, observers and page walks counted. */
+function watchedWindow(html, url) {
+  const { win, doc, S } = setup(html, url);
+  const seen = { observers: 0, walks: 0 };
+  const MO = win.MutationObserver;
+  win.MutationObserver = class extends MO {
+    observe(...args) {
+      seen.observers += 1;
+      return super.observe(...args);
+    }
+  };
+  const walk = doc.createTreeWalker.bind(doc);
+  doc.createTreeWalker = (...args) => {
+    seen.walks += 1;
+    return walk(...args);
+  };
+  const awake = [];
+  const engine = new S.Engine({
+    doc,
+    site: S.sites.byId('primevideo'),
+    getConfig: () => ({ enabled: true, categories: { intro: true }, delayMs: 0 }),
+    onAwake: (on) => awake.push(on),
+  });
+  return { win, doc, engine, seen, awake };
+}
+
+test('an Amazon product page is neither walked nor observed until the player appears', () => {
+  const { win, doc, engine, seen, awake } = watchedWindow(
+    '<video></video><div id="shop"></div>',
+    'https://www.amazon.com/Some-Gadget/dp/B000000000'
+  );
+  try {
+    engine.start();
+    for (let i = 0; i < 5; i++) engine.poll();
+    doc.getElementById('shop').innerHTML = '<button>Add to basket</button>';
+    engine.poll();
+    assert.deepEqual(seen, { observers: 0, walks: 0 });
+    assert.equal(engine.scanTimer, null, 'nothing scheduled');
+    assert.deepEqual(awake, []);
+
+    // The Prime Video player opens on the same page...
+    doc.getElementById('shop').innerHTML = '<div class="webPlayerSDKContainer"></div>';
+    engine.poll();
+    assert.deepEqual(awake, [true]);
+    assert.ok(seen.walks > 0 && seen.observers > 0);
+
+    // ...and closes again.
+    doc.getElementById('shop').innerHTML = '';
+    engine.poll();
+    assert.deepEqual(awake, [true, false]);
+    assert.equal(engine.observers.length, 0);
+    const before = { ...seen };
+    for (let i = 0; i < 3; i++) engine.poll();
+    assert.deepEqual(seen, before);
+  } finally {
+    engine.stop();
+    win.close();
+  }
+});
+
+test('primevideo.com and other sites are watched from the start', () => {
+  const { win, engine, seen } = watchedWindow('<video></video>', 'https://www.primevideo.com/detail/x');
+  try {
+    engine.start();
+    assert.ok(seen.walks > 0 && seen.observers > 0);
+  } finally {
+    engine.stop();
+    win.close();
+  }
+});

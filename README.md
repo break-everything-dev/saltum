@@ -60,7 +60,7 @@ If step 2 just downloads the file, open the manager's dashboard and use its
 | Site | |
 |---|---|
 | Netflix | tuned: intro, recap, credits, next episode, still watching |
-| Prime Video (primevideo.com, and the player on Amazon's video pages) | tuned: skips, next episode |
+| Prime Video (primevideo.com, and amazon.com, .co.uk, .de and .co.jp: see below) | tuned: skips, next episode |
 | Disney+ | tuned: skips, next episode |
 | HBO Max | tuned: skips, next episode |
 | Crunchyroll | tuned: skips, and next episode when the player freezes at the end (below) |
@@ -73,6 +73,17 @@ labels there as a safety net. *Reads button labels* means Saltum presses
 buttons near the video that say Skip Intro, Skip Recap or Skip Credits in
 any of the languages above. Next episode and "Are you still watching?"
 need tuned rules, so they only work where the table says.
+
+**Prime Video on Amazon.** Amazon plays videos on the same kind of page it
+sells everything else on (addresses with `/dp/` in them), so your manager
+loads Saltum on every product page of those four shops, as well as on
+`/gp/video/` pages. There it stays asleep: it doesn't read or watch the
+page and lists nothing in the manager's menu. All it does is check, once a
+second, whether the Prime Video player has been opened. If you only watch
+on primevideo.com, you can keep Saltum off the shops altogether: add
+`*://*.amazon.com/*` (or your shop's address) to its excludes in the manager
+(Tampermonkey: *Settings* tab → *User excludes*; Violentmonkey: *Settings*
+tab → *@exclude-match rules*).
 
 **Crunchyroll's frozen ending.** Pressing Skip Credits near the very end
 of a Crunchyroll episode can leave the player sitting at the end, neither

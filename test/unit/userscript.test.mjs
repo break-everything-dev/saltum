@@ -149,3 +149,29 @@ test('other sites keep closed shadow roots closed', () => {
   host.attachShadow({ mode: 'closed' });
   assert.equal(host.shadowRoot, null);
 });
+
+test('Amazon product pages: nothing in the menu until the Prime Video player is there', async () => {
+  const { doc, menu } = run('https://www.amazon.com/Some-Gadget/dp/B000000000');
+  assert.equal(menu.size, 0, 'no entries on a shopping page');
+  const player = doc.createElement('div');
+  player.className = 'webPlayerSDKContainer';
+  doc.body.append(player);
+  await sleep(1200); // it looks once a second
+  assert.ok([...menu.values()].some((m) => m.label.includes('Prime Video')), 'entries once the player is open');
+  let clicks = 0;
+  const btn = doc.createElement('button');
+  btn.className = 'atvwebplayersdk-skipelement-button';
+  btn.textContent = 'Skip Intro';
+  btn.addEventListener('click', () => {
+    clicks++;
+    btn.remove();
+  });
+  player.append(btn);
+  await sleep(1500);
+  assert.equal(clicks, 1, 'and it works there');
+});
+
+test('switched off, the menu stays on Amazon pages so Saltum can be switched back on', () => {
+  const { menu } = run('https://www.amazon.com/Some-Gadget/dp/B000000000', { settings: { enabled: false } });
+  assert.ok(menu.size > 0);
+});

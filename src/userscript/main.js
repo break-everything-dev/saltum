@@ -119,7 +119,7 @@
   function apply() {
     if (getConfig().enabled) {
       if (!engine) {
-        engine = new S.Engine({ doc: win.document, site, getConfig, onSkip, log });
+        engine = new S.Engine({ doc: win.document, site, getConfig, onSkip, onAwake: buildMenu, log });
       }
       engine.start();
       log('watching', site.name, loc.hostname);
@@ -141,6 +141,10 @@
     if (!isTop || typeof GM_registerMenuCommand !== 'function') return;
     if (typeof GM_unregisterMenuCommand === 'function') for (const id of menuIds) GM_unregisterMenuCommand(id);
     menuIds = [];
+    // On a page without the site's player (any Amazon product page) Saltum is
+    // asleep and lists nothing. Switched off, it keeps its entries, so it can
+    // be switched back on from anywhere.
+    if (getConfig().enabled && !S.sites.guardOk(site, win.document)) return;
     const mark = (on) => (on ? '✅' : '⬜');
     const add = (label, fn) => menuIds.push(GM_registerMenuCommand(label, fn));
 

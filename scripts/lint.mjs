@@ -2,8 +2,9 @@
 /*
  * Lint: syntax-check every script, check the built userscript (it parses,
  * its metadata block is well formed) and the rules in AGENTS.md that a
- * machine can check: no extension APIs or network calls in src/, and every
- * source file starts with a comment saying what it's for.
+ * machine can check: no extension APIs or network calls in src/, every
+ * source file starts with a comment saying what it's for, and workflows use
+ * actions pinned to a commit.
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -44,7 +45,15 @@ for (const file of walk(join(ROOT, 'src'))) {
   if (/\beval\s*\(|new Function\s*\(/.test(code)) problems.push(`${rel}: evaluates code`);
 }
 
-// 3. The built userscript.
+// 3. Workflows: third-party actions are pinned to a commit, not a movable tag.
+const workflows = join(ROOT, '.github', 'workflows');
+for (const name of readdirSync(workflows)) {
+  for (const [, uses] of readFileSync(join(workflows, name), 'utf8').matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)) {
+    if (!uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses)) problems.push(`${name}: ${uses} is not pinned to a commit`);
+  }
+}
+
+// 4. The built userscript.
 const file = build();
 const source = readFileSync(file, 'utf8');
 try {

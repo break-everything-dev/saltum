@@ -59,11 +59,4 @@ Testing or Chromium. A browser that isn't found is skipped, not failed.
 
 ## Releases
 
-1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
-2. Tag `vX.Y.Z` and push the tag. The release workflow tests, packages and
-   publishes the Chrome and Firefox zips and the userscript.
-3. Optional: with the repository secrets `AMO_JWT_ISSUER` and
-   `AMO_JWT_SECRET` (an API key from addons.mozilla.org → Developer Hub →
-   Manage API Keys), the workflow also has Mozilla sign the Firefox package
-   as an unlisted add-on and attaches the signed `.xpi`, which Firefox
-   installs permanently.
+None: this branch is an archive. See the README.

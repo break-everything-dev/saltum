@@ -1,5 +1,26 @@
 # Saltum | Hands-free Skip Intro, Recap and Credits
 
+> **Archived. Please don't install this version.**
+>
+> This branch is the browser extension Saltum started as, kept as part of
+> the project's history. It isn't maintained, there are no packages of it to
+> download, and it has known problems that were fixed only in the
+> [userscript on `main`](https://github.com/break-everything-dev/saltum),
+> which is the version to use:
+>
+> * It can press a link that says "skip intro" and leads to a different title.
+> * It presses Skip Intro, Recap or Credits again when you go back to watch
+>   that part.
+> * It can press Next episode a second time if the button hides and comes
+>   back.
+> * On end cards it can press Close or Back, or play a recommended title
+>   instead of the next episode.
+> * Its protection against pressing an ad's button knows only a few languages.
+> * It reads and watches every Amazon product page it is loaded on, not only
+>   the ones with the Prime Video player.
+>
+> The rest of this page is as it was when the extension was current.
+
 *saltum: from the Latin* per saltum, *"by a leap": getting somewhere without
 going through every step in between.*
 
@@ -58,23 +79,16 @@ Saltum comes two ways, from the same code:
 * **the userscript**, if you already use Tampermonkey or Violentmonkey, or
   want the quickest permanent install in Firefox.
 
-Download from [Releases](https://github.com/break-everything-dev/saltum/releases),
-or build them yourself (`npm ci && node scripts/build.mjs --zip`, which
-writes `dist/`).
+No packages are published. To look at the extension, build it from source:
+`npm ci && node scripts/build.mjs --zip` writes `dist/chrome`,
+`dist/firefox` and a zip of each.
 
 ### Firefox
 
-* **Signed release** (`saltum-<version>-firefox-signed.xpi`, when the
-  release has one): open the file in Firefox, or drag it onto a Firefox
-  window, and confirm. It stays installed and updates when you install a
-  newer one.
-* **Unsigned package** (`saltum-<version>-firefox.zip`): Firefox only
-  installs signed add-ons permanently. To try it, open
-  `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**
-  and pick the zip (or `dist/firefox/manifest.json`). It stays until Firefox
-  restarts. Firefox Developer Edition and Nightly can install it permanently
-  after setting `xpinstall.signatures.required` to `false` in
-  `about:config`.
+Firefox only installs signed add-ons permanently, and this one isn't signed.
+To try it, open `about:debugging#/runtime/this-firefox`, choose **Load
+Temporary Add-on…** and pick `dist/firefox/manifest.json`. It stays until
+Firefox restarts.
 
 Firefox 140 or newer (desktop) is required. On first run Firefox may ask you
 to allow Saltum on the streaming sites; the settings page opens and shows a
@@ -82,37 +96,17 @@ button for it if anything is missing.
 
 ### Chrome, Chromium, Edge, Brave, Vivaldi
 
-1. Unzip `saltum-<version>-chrome.zip` into a folder you'll keep.
-2. Open `chrome://extensions` (Edge: `edge://extensions`) and switch on
+1. Open `chrome://extensions` (Edge: `edge://extensions`) and switch on
    **Developer mode**.
-3. Choose **Load unpacked** and select the folder.
+2. Choose **Load unpacked** and select `dist/chrome`.
 
 Chrome 121 or newer is required. Pin the Saltum icon to the toolbar if you
 want quick access to the switches.
 
 ### Userscript (Tampermonkey or Violentmonkey)
 
-1. Install [Violentmonkey](https://violentmonkey.github.io/) (open source)
-   or [Tampermonkey](https://www.tampermonkey.net/) in your browser.
-2. Open
-   [saltum.user.js from the latest release](https://github.com/break-everything-dev/saltum/releases/latest/download/saltum.user.js).
-   The manager shows an install page; choose **Install**. It updates itself
-   from the same address. (If the file just downloads instead, open the
-   manager's dashboard and use its *Install from URL* option with that
-   link.)
-3. In recent Chrome and Edge, the manager needs **Allow user scripts**
-   switched on in its details on `chrome://extensions`; the manager's own
-   help explains it.
-
-The switches live in the manager's menu (click its toolbar icon on a
-streaming page): Saltum on/off, on this site, each kind of button, and the
-confirmation note. To use it on your own server, open Saltum's settings in
-the manager and add the address under *User matches*, for example
-`http://192.0.2.20:8080/*`.
-
-Compared with the extension, the userscript can't reach buttons hidden in
-*closed* shadow DOM (a few players, such as Apple TV+, may use it) and has
-no settings page or demo player. Everything else is the same engine.
+The current version. See the
+[README on `main`](https://github.com/break-everything-dev/saltum#install).
 
 ## Using it
 

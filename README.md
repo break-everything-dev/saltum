@@ -85,6 +85,15 @@ on primevideo.com, you can keep Saltum off the shops altogether: add
 (Tampermonkey: *Settings* tab → *User excludes*; Violentmonkey: *Settings*
 tab → *@exclude-match rules*).
 
+**Apple TV+.** This is the one site where Saltum changes the page instead of
+only reading it. Its player is built from components that can be sealed off
+from the rest of the page (*closed* shadow DOM), and a sealed Skip button
+can't be found. So when a `tv.apple.com` page loads, Saltum asks the browser
+to create those components unsealed. The player works as before, but any
+other script on that page could then look inside them too. It only happens
+while Saltum is on and **Saltum on Apple TV+** is on; after changing either
+switch, reload the page.
+
 **Crunchyroll's frozen ending.** Pressing Skip Credits near the very end
 of a Crunchyroll episode can leave the player sitting at the end, neither
 paused nor moving on. When Saltum pressed that Skip Credits and the video

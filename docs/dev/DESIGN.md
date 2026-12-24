@@ -173,11 +173,15 @@ reused for "Skip Credits" then "Skip Recap") counts as a new button.
 
 A userscript can't read closed shadow roots. For sites marked
 `openShadowRoots` (Apple TV+), `userscript/shadow.js` runs at
-document-start and wraps the page's `Element.prototype.attachShadow` so
+document-start, if Saltum is switched on for the site, and wraps the page's `Element.prototype.attachShadow` so
 roots requested as closed are created open. The page gets the same root
 object; only `element.shadowRoot` stops being null. In Firefox, when the
 manager runs the script outside the page, the wrapper is exported with
 `exportFunction`. Where the page can't be reached, it does nothing.
+
+Off means off: with Saltum off, or off for the site, `attachShadow` isn't
+touched. The switches are read once, at load, so a change takes effect on
+the next one.
 
 Trade-offs, and why it's opt-in per site: those roots become readable by
 every script on the page, and a page that inspects `attachShadow` can tell

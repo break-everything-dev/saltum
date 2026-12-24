@@ -175,3 +175,24 @@ test('switched off, the menu stays on Amazon pages so Saltum can be switched bac
   const { menu } = run('https://www.amazon.com/Some-Gadget/dp/B000000000', { settings: { enabled: false } });
   assert.ok(menu.size > 0);
 });
+
+test('Apple TV+: switched off, everywhere or just there, Saltum leaves the page alone', () => {
+  for (const settings of [{ enabled: false }, { sites: { appletv: false } }]) {
+    const { win, doc } = run('https://tv.apple.com/us/episode/x', { settings });
+    const host = doc.createElement('amp-player');
+    doc.body.append(host);
+    host.attachShadow({ mode: 'closed' });
+    assert.equal(host.shadowRoot, null, JSON.stringify(settings));
+    const plain = new JSDOM('').window;
+    assert.equal(win.Element.prototype.attachShadow.toString(), plain.Element.prototype.attachShadow.toString(), 'attachShadow untouched');
+    plain.close();
+  }
+});
+
+test('Apple TV+: other switches do not matter', () => {
+  const { doc } = run('https://tv.apple.com/us/episode/x', { settings: { sites: { netflix: false }, toast: false } });
+  const host = doc.createElement('amp-player');
+  doc.body.append(host);
+  host.attachShadow({ mode: 'closed' });
+  assert.ok(host.shadowRoot);
+});

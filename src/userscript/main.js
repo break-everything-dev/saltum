@@ -33,13 +33,6 @@
     if (settings.debug) console.debug('[Saltum]', ...args); // eslint-disable-line no-console
   };
 
-  // Before the player builds its UI (document-start), for the sites that
-  // hide their buttons in closed shadow DOM.
-  if (site.openShadowRoots) {
-    const ok = S.shadow.openClosedRoots();
-    log(ok ? 'closed shadow roots will be readable' : 'could not reach closed shadow roots here');
-  }
-
   // ---------- settings and stats ----------
 
   function save() {
@@ -55,6 +48,14 @@
 
   function getConfig() {
     return { enabled: settings.enabled && siteOn(), categories: settings.categories, delayMs: settings.delayMs };
+  }
+
+  // Before the player builds its UI (document-start), for the sites that
+  // hide their buttons in closed shadow DOM. This changes the page, so only
+  // while Saltum is on here; switching it on later takes a reload.
+  if (site.openShadowRoots && getConfig().enabled) {
+    const ok = S.shadow.openClosedRoots();
+    log(ok ? 'closed shadow roots will be readable' : 'could not reach closed shadow roots here');
   }
 
   function loadStats() {

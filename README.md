@@ -115,18 +115,20 @@ switches are listed under its name:
 
 | Entry | What it does |
 |---|---|
-| ✅ Saltum is on | everything on or off |
-| ✅ On Netflix | Saltum on the site you're on |
+| ✅ Saltum is on | everything on or off, on every site |
+| ✅ Saltum on Netflix | on or off for the site you're on |
 | ✅ Skip intro · Skip recap · Skip credits | each kind of button |
-| ✅ Next episode | the end-card button over the credits |
-| ⬜ Keep watching | answer Netflix's "Are you still watching?" |
+| ✅ Next episode, from the end card over the credits | presses the "Next episode" button that appears over the credits; you'll miss scenes after them |
+| ⬜ Answer "Are you still watching?" (Netflix only) | presses Continue when Netflix asks |
 | ✅ Show "Skipped intro" on screen | the note over the video |
 | ⏱ Wait before pressing | none, 1, 2, 3 or 5 s, if you like to see the button first |
-| ⬜ Log to the browser console | for reporting a site that broke |
+| ⬜ Log what Saltum does to the browser console | for reporting a site that broke; nothing is sent anywhere |
 | 📊 skips so far | how many, and the time saved; click to reset |
 
-Defaults: everything on except **Keep watching**. Switch that on if
-the "Are you still watching?" prompt keeps stopping playback. If you like
+Point at an entry for a longer explanation, in managers that show tooltips.
+
+Everything is on at first except the "Are you still watching?" answer.
+Switch that on if the prompt keeps stopping playback. If you like
 post-credits scenes, switch **Next episode** off. Settings apply to every
 tab straight away.
 

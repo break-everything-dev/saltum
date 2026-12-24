@@ -147,44 +147,71 @@
     // be switched back on from anywhere.
     if (getConfig().enabled && !S.sites.guardOk(site, win.document)) return;
     const mark = (on) => (on ? '✅' : '⬜');
-    const add = (label, fn) => menuIds.push(GM_registerMenuCommand(label, fn));
+    // `title` is the tooltip in managers that show one; older ones may not
+    // take options at all.
+    const add = (label, hint, fn) => {
+      let id;
+      try {
+        id = GM_registerMenuCommand(label, fn, { title: hint });
+      } catch (_) {
+        id = GM_registerMenuCommand(label, fn);
+      }
+      menuIds.push(id);
+    };
 
-    add(`${mark(settings.enabled)} Saltum is ${settings.enabled ? 'on' : 'off'}`, () => {
-      settings.enabled = !settings.enabled;
-      save();
-    });
+    add(
+      `${mark(settings.enabled)} Saltum is ${settings.enabled ? 'on' : 'off'}`,
+      'Switches Saltum on or off on every site.',
+      () => {
+        settings.enabled = !settings.enabled;
+        save();
+      }
+    );
     const here = builtIn ? builtIn.name : loc.hostname;
-    add(`${mark(siteOn())} On ${here}`, () => {
+    add(`${mark(siteOn())} Saltum on ${here}`, `Switches Saltum on or off on ${here} only.`, () => {
       if (builtIn) settings.sites[builtIn.id] = !siteOn();
       else if (siteOn()) settings.disabledSites.push(siteKey);
       else settings.disabledSites = settings.disabledSites.filter((k) => k !== siteKey);
       save();
     });
     for (const c of S.settings.CATEGORIES) {
-      add(`${mark(settings.categories[c])} ${S.settings.CATEGORY_INFO[c].label}`, () => {
+      const { label, hint } = S.settings.CATEGORY_INFO[c];
+      add(`${mark(settings.categories[c])} ${label}`, hint, () => {
         settings.categories[c] = !settings.categories[c];
         save();
       });
     }
-    add(`${mark(settings.toast)} Show "Skipped intro" on screen`, () => {
-      settings.toast = !settings.toast;
-      save();
-    });
+    add(
+      `${mark(settings.toast)} Show "Skipped intro" on screen`,
+      'Shows a note over the video for a few seconds after each press.',
+      () => {
+        settings.toast = !settings.toast;
+        save();
+      }
+    );
     const choices = S.settings.DELAY_CHOICES;
-    const current = choices.indexOf(settings.delayMs);
-    const waitText = settings.delayMs ? `${settings.delayMs / 1000} s` : 'none';
-    add(`⏱ Wait before pressing: ${waitText} (change)`, () => {
-      settings.delayMs = choices[(current + 1) % choices.length];
-      save();
-    });
-    add(`${mark(settings.debug)} Log to the browser console`, () => {
-      settings.debug = !settings.debug;
-      save();
-    });
+    const waitText = (ms) => (ms ? `${ms / 1000} s` : 'none');
+    const next = choices[(choices.indexOf(settings.delayMs) + 1) % choices.length];
+    add(
+      `⏱ Wait before pressing: ${waitText(settings.delayMs)} (change to ${waitText(next)})`,
+      `Leaves the button on screen for a moment first. Choices: ${choices.map(waitText).join(', ')}.`,
+      () => {
+        settings.delayMs = next;
+        save();
+      }
+    );
+    add(
+      `${mark(settings.debug)} Log what Saltum does to the browser console`,
+      'For reporting a site that broke: writes what Saltum found and pressed to the console (F12). Nothing is sent anywhere.',
+      () => {
+        settings.debug = !settings.debug;
+        save();
+      }
+    );
     const stats = loadStats();
     const n = Object.values(stats.counts).reduce((a, b) => a + b, 0);
     const saved = stats.secondsSaved >= 60 ? `, about ${formatDuration(stats.secondsSaved)} saved` : '';
-    add(`📊 ${n} ${n === 1 ? 'skip' : 'skips'} so far${saved} (reset)`, () => {
+    add(`📊 ${n} ${n === 1 ? 'skip' : 'skips'} so far${saved} (reset)`, 'Sets the counters back to zero, after asking.', () => {
       if (!n || win.confirm('Reset Saltum\'s counters?')) {
         GM_setValue('stats', { counts: {}, secondsSaved: 0 });
         buildMenu();

@@ -50,7 +50,7 @@ please report it.
 ## Reporting a site that broke
 
 1. Click your userscript manager's icon and, under Saltum, switch on
-   **Log to the browser console**.
+   **Log what Saltum does to the browser console**.
 2. Play the show to the point where the button appears.
 3. Open the browser console (F12 → Console) and copy the lines starting
    with `[Saltum]`.

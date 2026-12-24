@@ -9,18 +9,33 @@
 
   const CATEGORIES = ['intro', 'recap', 'credits', 'nextEpisode', 'stillWatching'];
 
+  // label: the menu entry; hint: its tooltip; toast: the on-screen note.
   const CATEGORY_INFO = {
-    intro: { label: 'Skip intro', hint: 'Skip Intro and Skip Opening buttons', toast: 'Skipped intro' },
-    recap: { label: 'Skip recap', hint: 'Skip Recap and "Previously on" buttons', toast: 'Skipped recap' },
-    credits: { label: 'Skip credits', hint: 'Skip Credits, Skip Ending and Skip Preview buttons', toast: 'Skipped credits' },
+    intro: {
+      label: 'Skip intro',
+      hint: 'Presses Skip Intro and Skip Opening buttons.',
+      toast: 'Skipped intro',
+    },
+    recap: {
+      label: 'Skip recap',
+      hint: 'Presses Skip Recap and "Previously on" buttons.',
+      toast: 'Skipped recap',
+    },
+    credits: {
+      label: 'Skip credits',
+      hint: 'Presses Skip Credits, Skip Ending and Skip Preview buttons.',
+      toast: 'Skipped credits',
+    },
     nextEpisode: {
-      label: 'Next episode',
-      hint: 'The "Next episode" button shown over the end credits',
+      label: 'Next episode, from the end card over the credits',
+      hint:
+        'Presses the "Next episode" button that appears over the end credits, so scenes after the credits are missed. ' +
+        "Leaves the player's permanent next-episode control alone, except when Crunchyroll freezes at the very end after Skip Credits.",
       toast: 'Playing next episode',
     },
     stillWatching: {
-      label: 'Keep watching',
-      hint: 'Answer "Are you still watching?" with Continue (Netflix)',
+      label: 'Answer "Are you still watching?" (Netflix only)',
+      hint: 'Presses Continue when Netflix asks whether you are still watching, so it plays on even if nobody is.',
       toast: 'Kept watching',
     },
   };

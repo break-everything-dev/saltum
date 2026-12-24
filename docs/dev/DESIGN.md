@@ -221,7 +221,9 @@ dropped. `disabledSites` holds sites the user added in the manager and then
 switched off from the menu (scheme and host, any port).
 
 The manager's menu (`GM_registerMenuCommand`, top frame only, rebuilt after
-every change) has one entry per setting; `GM_addValueChangeListener` applies
+every change) has one entry per setting, each with a label that can be
+understood without the README and a longer tooltip (`title`; the category
+ones are the `hint`s in `core/settings.js`); `GM_addValueChangeListener` applies
 changes made in other tabs.
 
 ## Adding or fixing a site

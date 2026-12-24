@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 /** jsdom page with a fake userscript manager, running the built bundle. */
-function run(url, stored = {}) {
+function run(url, stored = {}, tweak = () => {}) {
   const dom = new JSDOM('<!doctype html><html><body><video></video></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window;
   open.push(win);
@@ -28,13 +28,14 @@ function run(url, stored = {}) {
   win.GM_setValue = (k, v) => {
     store[k] = JSON.parse(JSON.stringify(v));
   };
-  win.GM_registerMenuCommand = (label, fn) => {
+  win.GM_registerMenuCommand = (label, fn, options) => {
     const id = nextId++;
-    menu.set(id, { label, fn });
+    menu.set(id, { label, fn, title: options && options.title });
     return id;
   };
   win.GM_unregisterMenuCommand = (id) => menu.delete(id);
   win.GM_addValueChangeListener = () => 1;
+  tweak(win);
   win.eval(userscriptSource());
   return { win, doc: win.document, store, menu };
 }
@@ -68,16 +69,16 @@ test('menu toggles settings; a switched-off category is left alone', async () =>
   const { doc, store, menu } = run('https://www.netflix.com/watch/1');
   const labels = [...menu.values()].map((m) => m.label);
   assert.ok(labels.includes('✅ Saltum is on'), labels.join(' | '));
-  assert.ok(labels.includes('✅ On Netflix'));
-  assert.ok(labels.includes('⬜ Keep watching'));
-  assert.ok(labels.includes('⏱ Wait before pressing: none (change)'));
+  assert.ok(labels.includes('✅ Saltum on Netflix'));
+  assert.ok(labels.includes('⬜ Answer "Are you still watching?" (Netflix only)'));
+  assert.ok(labels.includes('⏱ Wait before pressing: none (change to 1 s)'));
   assert.equal(labels.length, 11, 'one entry per setting, no duplicates');
   [...menu.values()].find((m) => m.label === '✅ Skip recap').fn();
   assert.equal(store.settings.categories.recap, false);
   assert.ok([...menu.values()].some((m) => m.label === '⬜ Skip recap'), 'menu rebuilt');
   [...menu.values()].find((m) => m.label.startsWith('⏱')).fn();
   assert.equal(store.settings.delayMs, 1000);
-  assert.ok([...menu.values()].some((m) => m.label === '⏱ Wait before pressing: 1 s (change)'));
+  assert.ok([...menu.values()].some((m) => m.label === '⏱ Wait before pressing: 1 s (change to 2 s)'));
   let clicks = 0;
   const btn = doc.createElement('button');
   btn.dataset.uia = 'player-skip-recap';
@@ -114,7 +115,7 @@ test('stored settings are respected (master switch off)', async () => {
 
 test('switching a self-added site off from the menu', async () => {
   const { doc, store, menu } = run('http://192.0.2.20:8080/web/index.html');
-  const entry = [...menu.values()].find((m) => m.label === '✅ On 192.0.2.20');
+  const entry = [...menu.values()].find((m) => m.label === '✅ Saltum on 192.0.2.20');
   assert.ok(entry, [...menu.values()].map((m) => m.label).join(' | '));
   entry.fn();
   assert.deepEqual(store.settings.disabledSites, ['http://192.0.2.20']);
@@ -195,4 +196,21 @@ test('Apple TV+: other switches do not matter', () => {
   doc.body.append(host);
   host.attachShadow({ mode: 'closed' });
   assert.ok(host.shadowRoot);
+});
+
+test('every menu entry has a tooltip that says more than its label', () => {
+  const { menu } = run('https://www.netflix.com/watch/1');
+  for (const { label, title } of menu.values()) assert.ok(title && title.length > 25, `${label}: ${title}`);
+});
+
+test('the menu still works in a manager that does not take options', () => {
+  const { win, menu } = run('https://www.netflix.com/watch/1', {}, (w) => {
+    const register = w.GM_registerMenuCommand;
+    w.GM_registerMenuCommand = (label, fn, options) => {
+      if (options !== undefined) throw new TypeError('expected a string');
+      return register(label, fn);
+    };
+  });
+  assert.equal(menu.size, 11);
+  assert.ok(win);
 });

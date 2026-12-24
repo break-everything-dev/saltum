@@ -46,5 +46,5 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Console lines starting with [Saltum] (switch on "Log to the browser console" in the manager's menu)
+      label: Console lines starting with [Saltum] (switch on "Log what Saltum does to the browser console" in the manager's menu)
       render: text

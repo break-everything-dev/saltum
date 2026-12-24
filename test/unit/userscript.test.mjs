@@ -2,9 +2,9 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { userscriptSource, USERSCRIPT_JS } from '../../scripts/build.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SRC } from './helpers.mjs';
+import { ROOT, SRC } from './helpers.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -213,4 +213,12 @@ test('the menu still works in a manager that does not take options', () => {
   });
   assert.equal(menu.size, 11);
   assert.ok(win);
+});
+
+test('the built file carries the licence and says it is not affiliated', () => {
+  const src = userscriptSource();
+  const plain = src.replace(/^ \* ?/gm, '');
+  assert.ok(plain.includes(readFileSync(join(ROOT, 'LICENSE'), 'utf8').trim()), 'the whole MIT notice');
+  assert.match(src, /Not affiliated with any streaming service/);
+  assert.ok(src.indexOf('==/UserScript==') < src.indexOf('MIT License'), 'after the metadata block, which must come first');
 });

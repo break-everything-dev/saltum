@@ -1,41 +1,54 @@
 name: Release
 
-# Publishing a GitHub release tagged vX.Y.Z (matching package.json) runs the
-# tests and attaches the built saltum.user.js to it. The script's @updateURL
-# points at the latest release, so managers pick it up on their next update
-# check. (Creating the release also creates its tag.)
+# Started by hand: Actions > Release > Run workflow, on main. It releases the
+# version in package.json.
+#
+#   test     the whole suite, with a read-only token
+#   publish  only if that passed: builds saltum.user.js from a fresh
+#            checkout, with nothing installed or downloaded next to it,
+#            attaches it to a draft release, and only then publishes
+#
+# Installed copies update from releases/latest/download/saltum.user.js, so the
+# newest published release must have the file from its first second. A draft
+# isn't "latest", so a failure at any point leaves the previous release in
+# place.
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: release
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.release.tag_name }}
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Check the tag matches package.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
+      - name: Build saltum.user.js and the release notes
         run: |
           version="$(node -p "require('./package.json').version")"
-          test "v${version}" = "${TAG}" || { echo "tag ${TAG} != v${version}"; exit 1; }
-      - run: npm run test:unit
-      - run: npm run lint
-      - run: npm run test:deps
-      - run: npm run test:e2e
-      - name: Attach saltum.user.js
+          echo "TAG=v${version}" >> "$GITHUB_ENV"
+          node scripts/build.mjs
+          grep -qE "^// @version +${version}\$" dist/saltum.user.js
+          # Release notes: this version's section of the changelog.
+          awk -v v="${version}" '/^## /{ on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${version}"; exit 1; }
+      - name: Publish the release, file first
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" dist/saltum.user.js --clobber
+        run: sh scripts/publish-release.sh "$TAG" dist/saltum.user.js notes.md

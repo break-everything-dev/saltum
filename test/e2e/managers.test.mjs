@@ -213,19 +213,26 @@ describe('Chrome + Tampermonkey: the menu', { skip: !AVAILABLE.chrome ? 'chrome 
     const entries = await menuEntries(page);
     for (const want of [
       '✅ Saltum is on',
-      '✅ On Netflix',
+      '✅ Saltum on Netflix',
       '✅ Skip intro',
       '✅ Skip recap',
       '✅ Skip credits',
-      '✅ Next episode',
-      '⬜ Keep watching',
+      '✅ Next episode, from the end card over the credits',
+      '⬜ Answer "Are you still watching?" (Netflix only)',
       '✅ Show "Skipped intro" on screen',
-      '⏱ Wait before pressing: none (change)',
-      '⬜ Log to the browser console',
+      '⏱ Wait before pressing: none (change to 1 s)',
+      '⬜ Log what Saltum does to the browser console',
     ]) {
       assert.ok(entries.includes(want), `${want} in ${entries.join(' | ')}`);
     }
     assert.ok(entries.some((e) => e.startsWith('📊 ')));
+    // Tampermonkey shows each entry's explanation as a tooltip.
+    const popup = await popupFor(page);
+    const tips = await popup.$$eval('[title]', (els) => els.map((e) => e.getAttribute('title')));
+    await popup.close();
+    for (const want of ['appears over the end credits', 'when Netflix asks', 'Choices: none, 1 s, 2 s, 3 s, 5 s']) {
+      assert.ok(tips.some((t) => t.includes(want)), `tooltip "${want}" in ${tips.join(' | ')}`);
+    }
     await page.close();
   });
 
@@ -242,7 +249,7 @@ describe('Chrome + Tampermonkey: the menu', { skip: !AVAILABLE.chrome ? 'chrome 
 
   test('switching a site off from the menu, and the choice carrying to new tabs', async () => {
     const page = await open('https://www.netflix.com/watch/80000001');
-    await menu(page, '✅ On Netflix');
+    await menu(page, '✅ Saltum on Netflix');
     await show(page, '<button data-uia="player-skip-intro" data-name="intro">Skip Intro</button>');
     await sleep(2500);
     assert.equal(await count(page, 'intro'), 0, 'off on this tab');
@@ -255,18 +262,18 @@ describe('Chrome + Tampermonkey: the menu', { skip: !AVAILABLE.chrome ? 'chrome 
     await show(prime, '<button class="atvwebplayersdk-skipelement-button" data-name="skip">Skip Intro</button>');
     await prime.waitForFunction(() => window.__log.includes('skip'), { timeout: 5000, polling: 50 });
     await prime.close();
-    await menu(other, '⬜ On Netflix');
+    await menu(other, '⬜ Saltum on Netflix');
     await other.waitForFunction(() => window.__log.includes('intro'), { timeout: 5000, polling: 50 });
     await other.close();
     await page.close();
   });
 
-  test('"Keep watching" can be switched on; the counter shows in the menu', async () => {
+  test('"Are you still watching?" can be switched on; the counter shows in the menu', async () => {
     const page = await open('https://www.netflix.com/watch/80000001');
-    await menu(page, '⬜ Keep watching');
+    await menu(page, '⬜ Answer "Are you still watching?" (Netflix only)');
     await show(page, '<button data-uia="interrupt-autoplay-continue" data-name="continue">Continue Watching</button>');
     await page.waitForFunction(() => window.__log.includes('continue'), { timeout: 5000, polling: 50 });
-    await menu(page, '✅ Keep watching');
+    await menu(page, '✅ Answer "Are you still watching?" (Netflix only)');
     const entries = await menuEntries(page);
     const counter = entries.find((e) => e.startsWith('📊 '));
     assert.match(counter, /^📊 \d+ skips? so far/);
@@ -276,15 +283,17 @@ describe('Chrome + Tampermonkey: the menu', { skip: !AVAILABLE.chrome ? 'chrome 
 
   test('the wait before pressing, from the menu', async () => {
     const page = await open('https://www.netflix.com/watch/80000001');
-    await menu(page, '⏱ Wait before pressing: none (change)');
+    await menu(page, '⏱ Wait before pressing: none (change to 1 s)');
     const shownAt = Date.now();
     await show(page, '<button data-uia="player-skip-intro" data-name="intro">Skip Intro</button>');
     await page.waitForFunction(() => window.__log.includes('intro'), { timeout: 6000, polling: 50 });
     const took = Date.now() - shownAt;
     assert.ok(took >= 1000, `waited ${took} ms`);
     // Back to no wait: 1 s -> 2 s -> 3 s -> 5 s -> none.
-    for (const w of ['1 s', '2 s', '3 s', '5 s']) await menu(page, `⏱ Wait before pressing: ${w} (change)`);
-    assert.ok((await menuEntries(page)).includes('⏱ Wait before pressing: none (change)'));
+    for (const [w, next] of [['1 s', '2 s'], ['2 s', '3 s'], ['3 s', '5 s'], ['5 s', 'none']]) {
+      await menu(page, `⏱ Wait before pressing: ${w} (change to ${next})`);
+    }
+    assert.ok((await menuEntries(page)).includes('⏱ Wait before pressing: none (change to 1 s)'));
     await page.close();
   });
 });

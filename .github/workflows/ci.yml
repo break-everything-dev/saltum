@@ -10,26 +10,4 @@ permissions:
 
 jobs:
   test:
-    name: lint, unit tests, and end-to-end in Tampermonkey and Violentmonkey
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Unit tests
-        run: npm run test:unit
-      - name: Lint
-        run: npm run lint
-      - name: Browsers and userscript managers for end-to-end tests
-        run: npm run test:deps
-      - name: End-to-end tests (Firefox + Violentmonkey, Firefox + Tampermonkey, Chrome + Tampermonkey)
-        run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        with:
-          name: saltum.user.js
-          path: dist/saltum.user.js
-          if-no-files-found: error
+    uses: ./.github/workflows/test.yml

@@ -65,8 +65,16 @@ page.
 
 ## Releases
 
-1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
-2. On GitHub, publish a release tagged `vX.Y.Z` (the tag is created with
-   it), with that CHANGELOG section as its notes. The release workflow runs
-   the tests and attaches the built `saltum.user.js`. Installed copies
-   update from there (`@updateURL`).
+1. Bump `version` in `package.json` (and `package-lock.json`) and add a
+   section for it to `CHANGELOG.md`, on `main`.
+2. On GitHub: **Actions** → **Release** → **Run workflow**, on `main`.
+
+The workflow runs the whole test suite. If it passes, a separate job builds
+`saltum.user.js` from a fresh checkout, attaches it to a *draft* release
+tagged `vX.Y.Z` with that CHANGELOG section as its notes, checks the attached
+file, and publishes. If anything fails, nothing is published and the previous
+release stays the latest; fix it and run the workflow again.
+
+Please don't publish a release by hand from the Releases page: installed
+copies update from `releases/latest/download/saltum.user.js`, which fails for
+everybody while the latest release has no file attached.

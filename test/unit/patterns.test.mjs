@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPure } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadPure, ROOT } from './helpers.mjs';
+import { AD_ONLY, LANGUAGES } from './languages.mjs';
 
 const S = loadPure();
 const { classify, isExcludedText, isExcludedAttr, normalizeText } = S.patterns;
@@ -150,4 +153,42 @@ test('next-episode wording', () => {
   assert.equal(isPlayLabel('Back'), false);
   assert.equal(mentionsEpisode('Next up: S1 E3 The Return'), true);
   assert.equal(mentionsEpisode('Because you watched: A Different Movie'), false);
+});
+
+// ---------- the ad safeguard, in every language Saltum reads ----------
+
+test('every language in SKIP_WORDS has ad and watch-credits labels to test with', () => {
+  const covered = new Set(Object.values(LANGUAGES).flatMap((l) => l.skip));
+  for (const w of S.patterns.SKIP_WORDS) assert.ok(covered.has(w), `no row in LANGUAGES for "${w}"`);
+  for (const w of covered) assert.ok(S.patterns.SKIP_WORDS.includes(w), `"${w}" is not in SKIP_WORDS`);
+  for (const [name, l] of Object.entries(LANGUAGES)) assert.ok(l.ad.length && l.watch.length, name);
+});
+
+test('"skip ad" and "watch credits" are excluded in every language', () => {
+  for (const [name, l] of Object.entries(LANGUAGES)) {
+    for (const label of [...l.ad, ...l.watch]) {
+      assert.equal(isExcludedText(label), true, `${name}: ${label}`);
+      assert.equal(classify(label), null, `${name}: ${label}`);
+    }
+  }
+});
+
+test('ad labels in further languages are excluded too, and the docs list them all', () => {
+  const docs = readFileSync(join(ROOT, 'docs/SITES.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const [name, label] of Object.entries(AD_ONLY)) {
+    assert.equal(isExcludedText(label), true, `${name}: ${label}`);
+  }
+  for (const name of [...Object.keys(LANGUAGES), ...Object.keys(AD_ONLY)]) assert.ok(docs.includes(name), `${name} in docs/SITES.md`);
+});
+
+test('the longer lists do not catch real skip buttons', () => {
+  for (const label of [
+    'Skip Intro', 'Skip Credits', 'Skip Preview', 'Next Episode', 'Continue Watching', 'Passer le générique',
+    'Abspann überspringen', 'Vorspann überspringen', 'Omitir créditos', 'Pular créditos', 'Aftiteling overslaan',
+    'Pomiń napisy końcowe', 'Jeneriği atla', 'Hoppa över eftertexter', 'Ohita lopputekstit', 'Přeskočit titulky',
+    'Пропустить титры', 'Пропустити титри', 'تخطي الشارة', 'क्रेडिट छोड़ें', 'Lewati kredit', 'Bỏ qua danh đề',
+    'エンディングをスキップ', '크레딧 건너뛰기', '跳过片尾', 'ข้ามเครดิต', 'Ugrás', 'Salta intro',
+  ]) {
+    assert.equal(isExcludedText(label), false, label);
+  }
 });

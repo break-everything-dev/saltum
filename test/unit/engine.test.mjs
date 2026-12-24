@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWindow, makeEngine, clickCounter } from './helpers.mjs';
+import { LANGUAGES } from './languages.mjs';
 
 function setup(html, url) {
   const win = makeWindow(`<!doctype html><html><body>${html}</body></html>`, url ? { url } : undefined);
@@ -751,4 +752,107 @@ test('the rescue is only for sites that need it (Netflix credits skip)', () => {
   t.settleAndScan();
   assert.equal(t.engine.stuckWatch, null);
   assert.equal(doc.querySelectorAll('button').length, 1);
+});
+
+// ---------- the ad safeguard behind site rules with a fallback ----------
+
+test('a fallback rule never presses "skip ad" or "watch credits", in any language', () => {
+  const press = (siteId, html) => {
+    const { win, doc, S } = setup(html, 'https://www.primevideo.com/detail/x');
+    const c = clickCounter(doc.querySelector('button'));
+    const t = makeEngine(win, S.sites.byId(siteId));
+    t.settleAndScan();
+    return c.n;
+  };
+  for (const [name, l] of Object.entries(LANGUAGES)) {
+    for (const label of [...l.ad, ...l.watch]) {
+      assert.equal(press('primevideo', `<button class="atvwebplayersdk-skipelement-button">${label}</button>`), 0, `${name}: ${label}`);
+    }
+  }
+  // Labels it can't read still mean Skip Intro on the player's own skip button.
+  assert.equal(press('primevideo', '<button class="atvwebplayersdk-skipelement-button">Ugrás</button>'), 1);
+  assert.equal(press('primevideo', '<button class="atvwebplayersdk-skipelement-button">Passer le générique</button>'), 1);
+});
+
+test('a fallback rule reads what the button shows, not only its aria-label', () => {
+  const { win, doc, S } = setup(
+    '<button class="atvwebplayersdk-skipelement-button" aria-label="Skip">Skip Ad</button>',
+    'https://www.primevideo.com/detail/x'
+  );
+  const c = clickCounter(doc.querySelector('button'));
+  makeEngine(win, S.sites.byId('primevideo')).settleAndScan();
+  assert.equal(c.n, 0);
+});
+
+// ---------- pages a guard rules out ----------
+
+/** Runs `fn` with the window's timers, observers and page walks counted. */
+function watchedWindow(html, url) {
+  const { win, doc, S } = setup(html, url);
+  const seen = { observers: 0, walks: 0 };
+  const MO = win.MutationObserver;
+  win.MutationObserver = class extends MO {
+    observe(...args) {
+      seen.observers += 1;
+      return super.observe(...args);
+    }
+  };
+  const walk = doc.createTreeWalker.bind(doc);
+  doc.createTreeWalker = (...args) => {
+    seen.walks += 1;
+    return walk(...args);
+  };
+  const awake = [];
+  const engine = new S.Engine({
+    doc,
+    site: S.sites.byId('primevideo'),
+    getConfig: () => ({ enabled: true, categories: { intro: true }, delayMs: 0 }),
+    onAwake: (on) => awake.push(on),
+  });
+  return { win, doc, engine, seen, awake };
+}
+
+test('an Amazon product page is neither walked nor observed until the player appears', () => {
+  const { win, doc, engine, seen, awake } = watchedWindow(
+    '<video></video><div id="shop"></div>',
+    'https://www.amazon.com/Some-Gadget/dp/B000000000'
+  );
+  try {
+    engine.start();
+    for (let i = 0; i < 5; i++) engine.poll();
+    doc.getElementById('shop').innerHTML = '<button>Add to basket</button>';
+    engine.poll();
+    assert.deepEqual(seen, { observers: 0, walks: 0 });
+    assert.equal(engine.scanTimer, null, 'nothing scheduled');
+    assert.deepEqual(awake, []);
+
+    // The Prime Video player opens on the same page...
+    doc.getElementById('shop').innerHTML = '<div class="webPlayerSDKContainer"></div>';
+    engine.poll();
+    assert.deepEqual(awake, [true]);
+    assert.ok(seen.walks > 0 && seen.observers > 0);
+
+    // ...and closes again.
+    doc.getElementById('shop').innerHTML = '';
+    engine.poll();
+    assert.deepEqual(awake, [true, false]);
+    assert.equal(engine.observers.length, 0);
+    const before = { ...seen };
+    for (let i = 0; i < 3; i++) engine.poll();
+    assert.deepEqual(seen, before);
+  } finally {
+    engine.stop();
+    win.close();
+  }
+});
+
+test('primevideo.com and other sites are watched from the start', () => {
+  const { win, engine, seen } = watchedWindow('<video></video>', 'https://www.primevideo.com/detail/x');
+  try {
+    engine.start();
+    assert.ok(seen.walks > 0 && seen.observers > 0);
+  } finally {
+    engine.stop();
+    win.close();
+  }
 });

@@ -17,8 +17,9 @@ manager such as [Tampermonkey](https://www.tampermonkey.net/) or
 [Violentmonkey](https://violentmonkey.github.io/), in Firefox, Chrome, Edge,
 Brave, Opera and the rest.
 
-* **Careful.** It never presses Watch Credits, Restart, ad buttons, links
-  to other titles, or a player's own permanent "next episode" control. Next
+* **Careful.** It never presses Watch Credits, Restart, ad buttons ([in more
+  than 40 languages](docs/SITES.md#ads-and-watch-credits)), links to other titles,
+  or a player's own permanent "next episode" control. Next
   episode is pressed at most once per episode, and only on end cards that
   say it's the next episode. Go back into an intro you skipped and Saltum
   lets you watch it.
@@ -30,8 +31,9 @@ Brave, Opera and the rest.
   renames its buttons.
 * **Your own servers too:** Emby, Jellyfin or Plex at home, or any other
   site with skip buttons.
-* **Private.** No network requests, no analytics, no account. Settings stay
-  in your userscript manager.
+* **Private.** Saltum itself makes no network requests and has no analytics
+  or accounts. Settings stay in your userscript manager, which also fetches
+  updates ([details](#privacy)).
 
 ## Install
 
@@ -59,7 +61,7 @@ If step 2 just downloads the file, open the manager's dashboard and use its
 | Site | |
 |---|---|
 | Netflix | tuned: intro, recap, credits, next episode, still watching |
-| Prime Video (primevideo.com, and the player on Amazon's video pages) | tuned: skips, next episode |
+| Prime Video (primevideo.com, and amazon.com, .co.uk, .de and .co.jp: see below) | tuned: skips, next episode |
 | Disney+ | tuned: skips, next episode |
 | HBO Max | tuned: skips, next episode |
 | Crunchyroll | tuned: skips, and next episode when the player freezes at the end (below) |
@@ -72,6 +74,26 @@ labels there as a safety net. *Reads button labels* means Saltum presses
 buttons near the video that say Skip Intro, Skip Recap or Skip Credits in
 any of the languages above. Next episode and "Are you still watching?"
 need tuned rules, so they only work where the table says.
+
+**Prime Video on Amazon.** Amazon plays videos on the same kind of page it
+sells everything else on (addresses with `/dp/` in them), so your manager
+loads Saltum on every product page of those four shops, as well as on
+`/gp/video/` pages. There it stays asleep: it doesn't read or watch the
+page and lists nothing in the manager's menu. All it does is check, once a
+second, whether the Prime Video player has been opened. If you only watch
+on primevideo.com, you can keep Saltum off the shops altogether: add
+`*://*.amazon.com/*` (or your shop's address) to its excludes in the manager
+(Tampermonkey: *Settings* tab → *User excludes*; Violentmonkey: *Settings*
+tab → *@exclude-match rules*).
+
+**Apple TV+.** This is the one site where Saltum changes the page instead of
+only reading it. Its player is built from components that can be sealed off
+from the rest of the page (*closed* shadow DOM), and a sealed Skip button
+can't be found. So when a `tv.apple.com` page loads, Saltum asks the browser
+to create those components unsealed. The player works as before, but any
+other script on that page could then look inside them too. It only happens
+while Saltum is on and **Saltum on Apple TV+** is on; after changing either
+switch, reload the page.
 
 **Crunchyroll's frozen ending.** Pressing Skip Credits near the very end
 of a Crunchyroll episode can leave the player sitting at the end, neither
@@ -94,18 +116,20 @@ switches are listed under its name:
 
 | Entry | What it does |
 |---|---|
-| ✅ Saltum is on | everything on or off |
-| ✅ On Netflix | Saltum on the site you're on |
+| ✅ Saltum is on | everything on or off, on every site |
+| ✅ Saltum on Netflix | on or off for the site you're on |
 | ✅ Skip intro · Skip recap · Skip credits | each kind of button |
-| ✅ Next episode | the end-card button over the credits |
-| ⬜ Keep watching | answer Netflix's "Are you still watching?" |
+| ✅ Next episode, from the end card over the credits | presses the "Next episode" button that appears over the credits; you'll miss scenes after them |
+| ⬜ Answer "Are you still watching?" (Netflix only) | presses Continue when Netflix asks |
 | ✅ Show "Skipped intro" on screen | the note over the video |
 | ⏱ Wait before pressing | none, 1, 2, 3 or 5 s, if you like to see the button first |
-| ⬜ Log to the browser console | for reporting a site that broke |
+| ⬜ Log what Saltum does to the browser console | for reporting a site that broke; nothing is sent anywhere |
 | 📊 skips so far | how many, and the time saved; click to reset |
 
-Defaults: everything on except **Keep watching**. Switch that on if
-the "Are you still watching?" prompt keeps stopping playback. If you like
+Point at an entry for a longer explanation, in managers that show tooltips.
+
+Everything is on at first except the "Are you still watching?" answer.
+Switch that on if the prompt keeps stopping playback. If you like
 post-credits scenes, switch **Next episode** off. Settings apply to every
 tab straight away.
 
@@ -124,17 +148,71 @@ any player that shows a real Skip Intro / Skip Credits button works.
 
 ## Privacy
 
-Saltum runs only on the sites listed above and the ones you add, and only
-looks for skip buttons there. It makes no network requests at all and keeps
-only your settings and its counters, in the userscript manager's storage.
-The source is all here: about sixteen hundred lines of plain JavaScript
+Saltum runs only on the sites in the table above (for Amazon, on all the
+pages described there) and the ones you add, and only looks for skip buttons
+there. Its own code makes no network requests, collects nothing and sends
+nothing anywhere. It keeps your settings and its counters in the userscript
+manager's storage.
+
+Two things around it do use the network or have access of their own:
+
+* **Updates.** Your userscript manager downloads `saltum.user.js` from
+  GitHub from time to time to see if there's a new version, and installs it
+  if there is. That's the only network traffic connected with Saltum. GitHub
+  sees it like any other download. To switch it off, open Saltum in the
+  manager's dashboard, go to its *Settings* tab, and untick *Check for
+  updates* (Tampermonkey) or *Allow update* (Violentmonkey).
+* **The userscript manager** is separate software by other people, and as a
+  browser extension it can read and change every page you open. Saltum can't
+  run without one and has no say in what it does; it has its own permissions
+  and privacy policy, so pick one you trust.
+
+### Permissions
+
+What the script asks the manager for, and why:
+
+| Permission | Why |
+|---|---|
+| The listed sites (`@match`) | to be loaded there, and nowhere else |
+| `GM_getValue`, `GM_setValue` | remember your settings and the counters |
+| `GM_addValueChangeListener` | apply a changed setting in every open tab |
+| `GM_registerMenuCommand`, `GM_unregisterMenuCommand` | the switches in the manager's menu |
+| `unsafeWindow` | reach the page's own JavaScript; used only on Apple TV+, for the step described above |
+| Run at `document-start` | same reason: on Apple TV+ it has to happen before the player is built. Everywhere else Saltum waits for the page to be there first |
+
+The source is all here: about nineteen hundred lines of plain JavaScript
 with no dependencies.
+
+## Uninstall
+
+Everything Saltum has is inside your browser; it writes nothing anywhere
+else on your computer.
+
+1. **Remove the script** in the manager's dashboard. This also removes your
+   Saltum settings, its counters and any addresses you added for your own
+   servers, but not straight away: unless you've changed it, the manager
+   keeps a removed script with its data for 7 days, in case you change your
+   mind (Tampermonkey: *Trash*; Violentmonkey: *Recycle Bin*). Delete it
+   there too to get rid of everything now.
+2. **Undo the browser setting,** if you no longer use other userscripts and
+   the install steps had you change it. *Allow User Scripts* belongs to the
+   manager: switch it off in the manager's **Details** on
+   `chrome://extensions` (it also goes when you remove the manager).
+   *Developer mode*, which older versions asked for, is a switch for the
+   whole browser at the top right of `chrome://extensions`, and stays on
+   until you switch it off.
+3. **Remove the userscript manager** like any other browser extension, if
+   you installed it only for Saltum.
 
 ## The browser extension
 
-Saltum started as a browser extension (toolbar popup, settings page, demo
-player). That version is kept, unmaintained, on the
-[`extension` branch](https://github.com/break-everything-dev/saltum/tree/extension).
+Saltum started as a browser extension. That version is archived on the
+[`extension` branch](https://github.com/break-everything-dev/saltum/tree/extension)
+as part of the project's history. **Please don't install it.** It isn't
+maintained, and it has known safety problems that were only ever fixed in
+the userscript: among others, it can press a link that opens a different
+title, and it presses Skip Intro again when you go back to watch the intro.
+Its README lists them.
 
 ## Development
 

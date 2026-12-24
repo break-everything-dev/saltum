@@ -72,6 +72,21 @@ export function metadata() {
   ];
 }
 
+/** The licence travels with the file, since the file is all people get. */
+function notice() {
+  const licence = readFileSync(join(ROOT, 'LICENSE'), 'utf8').trim().split('\n');
+  return [
+    `Saltum ${pkg.version}. Built from ${REPO}; edit the sources there, not this file.`,
+    '',
+    'Not affiliated with any streaming service or userscript manager; their',
+    'names are used only to say what Saltum works with.',
+    '',
+    ...licence,
+  ]
+    .map((line) => ` * ${line}`.trimEnd())
+    .join('\n');
+}
+
 /** The whole userscript as a string. */
 export function userscriptSource() {
   const meta = metadata();
@@ -80,7 +95,9 @@ export function userscriptSource() {
   const body = USERSCRIPT_JS.map((f) => `// ---- ${f} ----\n${readFileSync(join(SRC, f), 'utf8').trim()}\n`).join('\n');
   return `${header}
 
-// Saltum ${pkg.version}. Built from ${REPO}; edit the sources there, not this file.
+/*
+${notice()}
+ */
 (function () {
   'use strict';
   // The files below hang their namespace on \`globalThis\`. Give them a

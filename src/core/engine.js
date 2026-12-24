@@ -71,6 +71,7 @@
      * @param {object}   opts.site        entry from Saltum.sites (or CUSTOM_SITE)
      * @param {function} opts.getConfig   () => {enabled, categories, delayMs}
      * @param {function} [opts.onSkip]    called once per pressed button
+     * @param {function} [opts.onAwake]   (awake) => {}, when a guarded page gains or loses its player
      * @param {function} [opts.log]       debug logger
      * @param {function} [opts.now]       clock (ms)
      * @param {object}   [opts.domApi]    {openOrClosedShadowRoot(el)}, for closed shadow roots
@@ -83,6 +84,7 @@
       this.site = opts.site;
       this.getConfig = opts.getConfig;
       this.onSkip = opts.onSkip || (() => {});
+      this.onAwake = opts.onAwake || (() => {});
       this.log = opts.log || (() => {});
       this.now = opts.now || (() => Date.now());
       this.domApi = opts.domApi || null;
@@ -99,6 +101,7 @@
       this.memory = new Map(); // episode key -> {category: {before, after}}
       this.badSelectors = new Set();
       this.running = false;
+      this.awake = false;
       this.lastScan = 0;
       this.scanTimer = null;
       this.pollTimer = null;
@@ -117,22 +120,36 @@
     start() {
       if (this.running) return;
       this.running = true;
-      this.refreshRoots();
+      if (this.guardOk()) this.wake();
       this.pollTimer = this.win.setInterval(() => this.poll(), this.timing.pollMs);
-      this.requestScan();
     }
 
     stop() {
       this.running = false;
+      this.sleep();
+      if (this.pollTimer) this.win.clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+
+    /** Start looking at the page: only once the guard, if any, allows it. */
+    wake() {
+      this.awake = true;
+      this.refreshRoots();
+      this.requestScan();
+    }
+
+    /** Stop looking at the page: nothing observed, nothing scheduled. */
+    sleep() {
+      this.awake = false;
       for (const o of this.observers) o.disconnect();
       this.observers = [];
       this.observed = new WeakSet();
+      this.roots = [this.doc];
+      this.hasVideo = false;
       for (const t of ['scanTimer', 'wakeTimer']) {
         if (this[t]) this.win.clearTimeout(this[t]);
         this[t] = null;
       }
-      if (this.pollTimer) this.win.clearInterval(this.pollTimer);
-      this.pollTimer = null;
       this.endStuckWatch();
     }
 
@@ -156,10 +173,20 @@
     /**
      * The once-a-second tick: re-discover shadow roots every other tick
      * (walking a big page isn't free), then scan when the browser is idle.
-     * Nothing at all on pages a site's guard rules out.
+     * On a page the site's guard rules out it only looks whether the player
+     * has appeared.
      */
     poll() {
-      if (!this.running || !this.guardOk()) return;
+      if (!this.running) return;
+      const ok = this.guardOk();
+      if (ok !== this.awake) {
+        if (ok) this.wake();
+        else this.sleep();
+        this.log(ok ? 'the player is here' : 'no player here, sleeping');
+        this.onAwake(ok);
+        return;
+      }
+      if (!ok) return;
       this.polls += 1;
       if (this.polls % 2 === 1) this.refreshRoots();
       this.requestScan();
@@ -318,6 +345,12 @@
       return !!text && S.patterns.mentionsEpisode(text);
     }
 
+    /** An element's own text, if it's short enough to be a button's. */
+    shortText(el) {
+      const text = (el.textContent || '').trim();
+      return text.length <= RULE_MAX_TEXT ? text : '';
+    }
+
     /** A link that navigates somewhere (not "#" or "javascript:"). */
     isNavigationLink(el) {
       const a = el.closest && el.closest('a[href]');
@@ -328,11 +361,7 @@
 
     /** Only run on pages that can have a player (see `guard` in sites.js). */
     guardOk() {
-      const g = this.site.guard;
-      if (!g) return true;
-      const host = (this.win.location && this.win.location.hostname) || '';
-      if (!g.hosts.some((h) => host === h || host.endsWith('.' + h))) return true;
-      return !!this.doc.querySelector(g.css);
+      return S.sites.guardOk(this.site, this.doc);
     }
 
     /** If a rule matched a wrapper, click the button inside it. */
@@ -358,7 +387,12 @@
           const label = this.labelOf(el) || this.labelOf(matched);
           if (category === 'auto') {
             category = label.length <= RULE_MAX_TEXT ? S.patterns.classify(label) : null;
-            if (!category) category = rule.fallback || null;
+            // A label Saltum can't read is taken for the rule's fallback, but
+            // not if anything the button shows mentions advertising (its
+            // aria-label may only say "Skip").
+            if (!category && !S.patterns.isAdText(label, this.shortText(el), this.shortText(matched))) {
+              category = rule.fallback || null;
+            }
           }
           // End cards that could also recommend something else: only press
           // when the label says it's the next episode.

@@ -110,9 +110,12 @@ could be a button. Mutation scans are throttled to one per 200 ms and run
 when the browser is idle. Shadow roots are re-discovered every other poll,
 since that means walking the whole page.
 
-A site may have a `guard`: on those hosts Saltum only runs when the guard's
-selector is on the page (Amazon's own pages only count when the Prime
-Video player is there). While the guard fails, the poll does nothing.
+A site may have a `guard`: on those hosts Saltum sleeps until the guard's
+selector is on the page. Amazon needs one, because it plays Prime Video
+titles on its ordinary `/dp/` product pages, so `@match` can't be narrower
+without losing them. Asleep, the engine walks and observes nothing; the
+once-a-second poll only runs the guard's selector, and the menu is empty.
+When the player goes away, the engine goes back to sleep.
 
 ## Pressing safely
 
@@ -123,7 +126,8 @@ A candidate is pressed only if all of these hold:
   visibility checks, non-zero size, inside the viewport), not `disabled`,
   not `aria-disabled`, not inside `[inert]`, and not `pointer-events: none`;
 * it is not a switch, checkbox, menu item, option, tab or form field;
-* its label and attributes match no exclusion: watch credits, ads/sponsors,
+* its label and attributes match no exclusion: watch credits, ads/sponsors
+  (in every language Saltum reads, see `docs/SITES.md`),
   back/close/restart/start over/rewatch, "don't skip";
 * it does not match the site's `never` selectors;
 * it has been visible for at least the settle time (150 ms) plus the user's
@@ -169,11 +173,16 @@ reused for "Skip Credits" then "Skip Recap") counts as a new button.
 
 A userscript can't read closed shadow roots. For sites marked
 `openShadowRoots` (Apple TV+), `userscript/shadow.js` runs at
-document-start and wraps the page's `Element.prototype.attachShadow` so
-roots requested as closed are created open. The page gets the same root
-object; only `element.shadowRoot` stops being null. In Firefox, when the
-manager runs the script outside the page, the wrapper is exported with
-`exportFunction`. Where the page can't be reached, it does nothing.
+document-start, if Saltum is switched on for the site, and wraps the page's
+`Element.prototype.attachShadow` so roots requested as closed are created
+open. The page gets the same root object; only `element.shadowRoot` stops
+being null. In Firefox, when the manager runs the script outside the page,
+the wrapper is exported with `exportFunction`. Where the page can't be
+reached, it does nothing.
+
+Off means off: with Saltum off, or off for the site, `attachShadow` isn't
+touched. The switches are read once, at load, so a change takes effect on
+the next one.
 
 Trade-offs, and why it's opt-in per site: those roots become readable by
 every script on the page, and a page that inspects `attachShadow` can tell
@@ -213,8 +222,10 @@ dropped. `disabledSites` holds sites the user added in the manager and then
 switched off from the menu (scheme and host, any port).
 
 The manager's menu (`GM_registerMenuCommand`, top frame only, rebuilt after
-every change) has one entry per setting; `GM_addValueChangeListener` applies
-changes made in other tabs.
+every change) has one entry per setting, each with a label that can be
+understood without the README and a longer tooltip (`title`; the category
+ones are the `hint`s in `core/settings.js`). `GM_addValueChangeListener`
+applies changes made in other tabs.
 
 ## Adding or fixing a site
 

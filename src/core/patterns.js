@@ -63,17 +63,56 @@
       'credits', 'credit', 'end credits', 'ending', 'outro', 'ed', 'preview', 'next episode preview',
       // Not 'générique' alone: French sites use it for openings too.
       'générique de fin', 'titoli di coda', 'crediti', 'créditos', 'abspann', 'nachspann',
-      'aftiteling', 'napisy końcowe', 'eftertexter', 'rulletekster', 'lopputekstit', 'titulky',
-      'титры', 'الشارة', 'क्रेडिट्स', 'क्रेडिट', 'kredit', 'danh đề',
+      'aftiteling', 'napisy końcowe', 'eftertext*', 'rulletekst*', 'lopputekst*', 'titulky',
+      'титр*', 'الشارة', 'क्रेडिट्स', 'क्रेडिट', 'kredit', 'danh đề',
       'エンディング', 'クレジット', '予告', '엔딩', '크레딧', '片尾', '演职员表', 'เครดิต',
     ],
   };
 
+  // Words for advertising. Any label with one of these is left alone, by
+  // every rule and matcher. Every language in SKIP_WORDS must be covered (a
+  // unit test checks), and so should any language the streaming players are
+  // likely to use: a site rule's `fallback` presses labels it can't read, so
+  // this list is what keeps it off an ad's button.
+  const AD_WORDS = [
+    'ad', 'ads', 'advert*', 'sponsor*', 'commercial', 'commercials', 'promo', // English
+    'publicité*', 'pub', 'pubs', 'annonce*', // French, Danish
+    'pubblicità', 'annuncio', 'annunci', 'inserzion*', // Italian
+    'publicidad*', 'anuncio*', 'comercial', 'comerciales', // Spanish, Galician
+    'publicidade*', 'anúncio*', 'propaganda*', 'comerciais', // Portuguese
+    'anunci', 'anuncis', 'publicitat', 'iragarki*', // Catalan, Basque
+    'anzeige*', 'werbe*', 'werbung*', // German
+    'advertentie*', 'reclame*', // Dutch
+    'reklam*', 'reklám*', 'reklām*', 'hirdetés*', // Polish, Czech, Slovak, Turkish, Nordic, Baltic, Hungarian
+    'oglas*', 'annons*', 'mainos', 'mainok*', 'auglýsing*', // Croatian, Slovenian, Swedish, Finnish, Icelandic
+    'reclam*', 'publicitate*', 'anunț*', 'anunţ*', // Romanian
+    'реклам*', 'объявлени*', 'оголошенн*', // Russian, Ukrainian, Bulgarian, Serbian
+    'διαφημ*', 'διαφήμ*', // Greek
+    'إعلان*', 'الإعلان*', 'اعلان*', 'الاعلان*', 'اشتہار*', 'تبلیغ*', 'آگهی*', // Arabic, Urdu, Persian
+    'פרסומת', 'פרסומות', 'הפרסומת', 'הפרסומות', 'מודעה', 'המודעה', // Hebrew
+    'विज्ञापन*', 'जाहिरात*', 'বিজ্ঞাপন*', 'விளம்பர*', 'ప్రకటన*', // Hindi, Marathi, Bengali, Tamil, Telugu
+    'iklan*', 'quảng cáo', 'patalastas', 'anunsyo', // Indonesian, Malay, Vietnamese, Filipino
+    '広告', 'cmを', 'cmス', 'コマーシャル', 'スポンサー', // Japanese
+    '광고', '广告', '廣告', 'โฆษณา', // Korean, Chinese, Thai
+  ];
+
+  // "Watch" words. Next to a word for the credits or the opening, and without
+  // a "skip" word, the button means the opposite of a skip button ("Abspann
+  // ansehen", "Regarder le générique", "크레딧 보기") and is left alone.
+  const WATCH_WORDS = [
+    'watch', 'view', 'see', 'show', 'regarder', 'voir', 'afficher', 'guarda', 'guardare', 'vedi', 'mostra',
+    'ver', 'mirar', 'mostrar', 'assistir', 'assista', 'ansehen', 'anschauen', 'anzeigen', 'zeigen',
+    'bekijk', 'bekijken', 'kijken', 'oglądaj', 'obejrzyj', 'zobacz', 'pokaż', 'izle', 'göster',
+    'se', 'visa', 'vis', 'titta', 'katso', 'näytä', 'sledovat', 'zobrazit', 'sledovať', 'pozerať', 'pozrieť', 'zobraziť',
+    'смотреть', 'посмотреть', 'показать', 'дивитися', 'переглянути', 'показати',
+    'مشاهدة', 'شاهد', 'عرض', 'देखें', 'tonton', 'lihat', 'papar', 'xem', 'panoorin',
+    '見る', '視聴', '表示', '보기', '시청', '观看', '觀看', '查看', '看片尾', 'ดู', 'รับชม',
+  ];
+
   // Anything matching these is never clicked, by any rule or matcher.
   const EXCLUDE = [
     'watch credits', 'watch the credits', 'watchcredits', 'keep watching credits',
-    'ad', 'ads', 'advert*', 'anzeige', 'werbung', 'publicité', 'publicidad', 'pubblicità',
-    'sponsor*', 'commercial', 'promo',
+    ...AD_WORDS,
     'restart', 'start over', 'from the beginning', 'from beginning', 'rewatch', 'replay', 'rewind',
     'go back', 'back', 'back to browse', 'back to browsing', 'back to series',
     'close', 'dismiss', 'cancel', 'hide', 'not now', 'no thanks', 'episodes', 'more episodes', 'all episodes',
@@ -163,6 +202,9 @@
   const COMPILED = {
     skip: compileList(SKIP_WORDS),
     exclude: compileList(EXCLUDE),
+    ads: compileList(AD_WORDS),
+    watch: compileList(WATCH_WORDS),
+    titles: compileList(['générique']), // opening or end titles, French doesn't say which
     excludeAttr: compileList(EXCLUDE_ATTR),
     nextEpisode: compileList(NEXT_EPISODE_PHRASES),
     recommend: compileList(RECOMMENDATION_WORDS),
@@ -238,9 +280,24 @@
     return mentionsEpisode(text) && !anyMatch(COMPILED.exclude, normalizeText(text));
   }
 
+  /** "Watch credits" (or the intro) in any supported language. */
+  function isWatchInstead(normalized) {
+    if (!anyMatch(COMPILED.watch, normalized) || anyMatch(COMPILED.skip, normalized)) return false;
+    return [COMPILED.credits, COMPILED.intro, COMPILED.titles].some((list) => anyMatch(list, normalized));
+  }
+
   /** True when any of the given labels (text, aria-label, title) is excluded. */
   function isExcludedText(...parts) {
-    return parts.some((p) => p && anyMatch(COMPILED.exclude, normalizeText(p)));
+    return parts.some((p) => {
+      if (!p) return false;
+      const n = normalizeText(p);
+      return anyMatch(COMPILED.exclude, n) || isWatchInstead(n);
+    });
+  }
+
+  /** True when any of the given texts mentions advertising. */
+  function isAdText(...parts) {
+    return parts.some((p) => p && anyMatch(COMPILED.ads, normalizeText(p)));
   }
 
   /** True when any of the given attribute values (class, id, test ids) is excluded. */
@@ -251,6 +308,8 @@
   S.patterns = {
     SKIP_WORDS,
     CATEGORY_WORDS,
+    AD_WORDS,
+    WATCH_WORDS,
     EXCLUDE,
     EXCLUDE_ATTR,
     normalizeText,
@@ -260,5 +319,6 @@
     isPlayLabel,
     isExcludedText,
     isExcludedAttr,
+    isAdText,
   };
 })(globalThis);

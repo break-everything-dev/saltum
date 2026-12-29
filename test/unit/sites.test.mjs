@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadPure, ROOT, SRC } from './helpers.mjs';
-import { USERSCRIPT_JS, GRANTS, metadata } from '../../scripts/build.mjs';
+import { SCRIPTS, metadata } from '../../scripts/build.mjs';
 
 const S = loadPure();
 const { SITES, forHostname, allMatches } = S.sites;
@@ -73,10 +73,10 @@ test('userscript metadata matches the site table', () => {
   const meta = metadata();
   const get = (k) => meta.filter(([key]) => key === k).map(([, v]) => v);
   assert.deepEqual(get('match'), [...allMatches()]);
-  assert.deepEqual(get('grant'), GRANTS);
+  assert.deepEqual(get('grant'), SCRIPTS[0].grants);
   assert.equal(get('version')[0], JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
   assert.equal(get('run-at')[0], 'document-start');
   assert.match(get('icon')[0], /^data:image\/png;base64,/);
   assert.ok(!get('match').some((m) => m === '*://*/*' || m === '<all_urls>'), 'never every site');
-  for (const f of USERSCRIPT_JS) assert.ok(existsSync(join(SRC, f)), f);
+  for (const f of SCRIPTS[0].sources) assert.ok(existsSync(join(SRC, f)), f);
 });

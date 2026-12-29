@@ -1,8 +1,8 @@
 {
   "name": "saltum",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
-  "description": "Hands-free Skip Intro, Skip Recap and Skip Credits for streaming sites: a userscript for Tampermonkey and Violentmonkey.",
+  "description": "Userscripts for Tampermonkey and Violentmonkey: hands-free Skip Intro, Recap and Credits on streaming sites, and captions together with translated signs on dubs.",
   "license": "MIT",
   "type": "module",
   "engines": {

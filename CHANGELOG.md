@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+* **New script: Saltum Captions.** On Crunchyroll dubs, "English" shows only
+  the translated signs and "English [CC]" only the spoken lines. With this
+  script installed and "English" chosen, you get both. It is a separate
+  install; see the README.
+* Saltum itself is unchanged.
+
 ## 1.0.2
 
 * Never presses an ad's button or "Watch credits" in any of the languages

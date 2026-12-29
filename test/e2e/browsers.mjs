@@ -95,6 +95,25 @@ async function pressInstall(page) {
 }
 
 /**
+ * Open the script's address until the manager answers with its install page.
+ * A manager that has only just started may not notice the first time, and
+ * the browser then shows the script as text.
+ */
+async function openInstallPage(browser, url, isInstallPage) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const opener = await browser.newPage();
+    // The manager takes over this navigation, which then never finishes.
+    await opener.goto(url, { timeout: 8000 }).catch(() => {});
+    for (let i = 0; i < 20; i++) {
+      for (const page of await browser.pages()) if (await isInstallPage(page)) return { opener, installPage: page };
+      await sleep(250);
+    }
+    await opener.close().catch(() => {});
+  }
+  throw new Error('the install page did not open');
+}
+
+/**
  * A browser with a userscript manager, and a script from dist/ installed
  * through the manager's own install page, as a user would: open the .user.js
  * address, press Install. `name` is a key of MANAGERS.
@@ -126,20 +145,10 @@ export async function launchWithManager(name, file = 'saltum.user.js') {
   try {
     await browser.installExtension(manager.file);
     await sleep(1500);
-    const opener = await browser.newPage();
-    // The manager takes over this navigation and opens its install page.
-    await opener.goto(url, { timeout: 8000 }).catch(() => {});
     const base = `moz-extension://${uuid}/`;
     const hrefOf = (page) =>
       Promise.race([page.evaluate(() => location.href).catch(() => ''), sleep(2000).then(() => '')]);
-    let installPage = null;
-    for (let i = 0; i < 60 && !installPage; i++) {
-      for (const page of await browser.pages()) {
-        if ((await hrefOf(page)).startsWith(base)) installPage = page;
-      }
-      if (!installPage) await sleep(250);
-    }
-    if (!installPage) throw new Error(`${name}: install page did not open`);
+    const { opener, installPage } = await openInstallPage(browser, url, async (page) => (await hrefOf(page)).startsWith(base));
     await pressInstall(installPage);
     await opener.close().catch(() => {});
     return { browser, close, url };
@@ -187,15 +196,8 @@ async function launchChromeWithTampermonkey(file) {
     });
     await sleep(1500);
     await settingsPage.close();
-    const opener = await browser.newPage();
-    await opener.goto(url, { timeout: 8000 }).catch(() => {});
-    let ask = null;
-    for (let i = 0; i < 60 && !ask; i++) {
-      ask = (await browser.pages()).find((p) => p.url().startsWith(`chrome-extension://${id}/ask.html`));
-      if (!ask) await sleep(250);
-    }
-    if (!ask) throw new Error('tampermonkey (chrome): install page did not open');
-    await pressInstall(ask);
+    const { installPage } = await openInstallPage(browser, url, (page) => page.url().startsWith(`chrome-extension://${id}/ask.html`));
+    await pressInstall(installPage);
     return { browser, close, url };
   } catch (e) {
     await close();

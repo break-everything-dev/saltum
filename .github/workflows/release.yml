@@ -4,12 +4,12 @@ name: Release
 # version in package.json.
 #
 #   test     the whole suite, with a read-only token
-#   publish  only if that passed: builds saltum.user.js from a fresh
+#   publish  only if that passed: builds the userscripts from a fresh
 #            checkout, with nothing installed or downloaded next to it,
-#            attaches it to a draft release, and only then publishes
+#            attaches them to a draft release, and only then publishes
 #
-# Installed copies update from releases/latest/download/saltum.user.js, so the
-# newest published release must have the file from its first second. A draft
+# Installed copies update from releases/latest/download/<name>.user.js, so the
+# newest published release must have the files from its first second. A draft
 # isn't "latest", so a failure at any point leaves the previous release in
 # place.
 
@@ -39,16 +39,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: Build saltum.user.js and the release notes
+      - name: Build the userscripts and the release notes
         run: |
           version="$(node -p "require('./package.json').version")"
           echo "TAG=v${version}" >> "$GITHUB_ENV"
           node scripts/build.mjs
-          grep -qE "^// @version +${version}\$" dist/saltum.user.js
+          for file in dist/*.user.js; do grep -qE "^// @version +${version}\$" "$file"; done
           # Release notes: this version's section of the changelog.
           awk -v v="${version}" '/^## /{ on = ($2 == v); next } on' CHANGELOG.md > notes.md
           test -s notes.md || { echo "CHANGELOG.md has no section for ${version}"; exit 1; }
-      - name: Publish the release, file first
+      - name: Publish the release, files first
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/publish-release.sh "$TAG" dist/saltum.user.js notes.md
+        run: sh scripts/publish-release.sh "$TAG" notes.md dist/*.user.js

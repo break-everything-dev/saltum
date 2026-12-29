@@ -1,6 +1,12 @@
 # Saltum design contract
 
-Saltum is a userscript for Tampermonkey and Violentmonkey. It watches
+Saltum is a small set of userscripts for Tampermonkey and Violentmonkey,
+each built into a file of its own (`SCRIPTS` in `scripts/build.mjs`). They
+share the repository, the version number, the tests and the rules in
+AGENTS.md, and nothing at run time. This document is about the first one,
+called Saltum itself, up to [Saltum Captions](#saltum-captions).
+
+Saltum watches
 streaming players for the **Skip Intro**, **Skip Recap** and **Skip
 Credits** buttons (and, optionally, end-of-episode **Next episode** and
 **Are you still watching?** prompts) and presses them for you.
@@ -18,9 +24,11 @@ on the `extension` branch.)
    is usable), with feedback that can be read at a distance.
 2. Safe: never press anything that could lose the viewer's place, start a
    different title, or interact with ads. When unsure, do nothing.
-3. Private: no network requests, no analytics. Only the sites Saltum
+3. Private: no analytics, and no network requests (Saltum Captions downloads
+   subtitle files from the site itself, see below). Only the sites Saltum
    supports (plus sites the user adds in the manager) are read.
-4. Small and dependency-free: plain JavaScript, one generated file.
+4. Small and dependency-free: plain JavaScript, one generated file per
+   script.
 5. Easy to fix when a site changes its player: site knowledge lives in one
    data table (`src/core/sites.js`) with tests per site.
 
@@ -58,15 +66,16 @@ src/
   core/toast.js       the on-screen note (closed shadow root)
   userscript/shadow.js  closed-shadow-DOM access for sites that need it
   userscript/main.js    entry point: GM storage, the manager's menu, wiring
-scripts/build.mjs     writes dist/saltum.user.js
+  captions/             Saltum Captions, see below
+scripts/build.mjs     writes dist/*.user.js
 ```
 
 `scripts/build.mjs` writes the metadata block (name, version, `@match` for
 every built-in site from `sites.js`, `@grant`, `@run-at document-start`,
 `@updateURL` pointing at the latest GitHub release) and concatenates the
-files above inside a function that gives them a private `globalThis`, so
+script's files inside a function that gives them a private `globalThis`, so
 nothing is added to the page's window. The engine and toast use only DOM
-APIs; `userscript/main.js` is the only file that touches `GM_*`.
+APIs; of Saltum's own files, only `userscript/main.js` touches `GM_*`.
 
 ## Detection
 
@@ -227,6 +236,74 @@ understood without the README and a longer tooltip (`title`; the category
 ones are the `hint`s in `core/settings.js`). `GM_addValueChangeListener`
 applies changes made in other tabs.
 
+## Saltum Captions
+
+On a dub, Crunchyroll's player has the dub's language twice: as subtitles
+that are only the translated signs, and as closed captions that are only the
+spoken lines. Subtitles are *burned into the picture*: choosing them plays
+another video. Captions are drawn over the clean video. So with "English"
+chosen, the picture already has the signs, placed and styled as intended,
+and all that's missing is some text. The script adds that text. The other
+way round (drawing the signs over the [CC] video) would mean rendering
+elaborate subtitle styles, and is not attempted.
+
+```
+src/captions/
+  vtt.js        reads the captions file
+  signs.js      reads where the signs are; places captions clear of them
+  playback.js   works out what the player is showing (pure functions)
+  page.js       reads along with the player; downloads the two files
+  overlay.js    draws
+  main.js       entry point: follows the player, GM storage, the menu
+```
+
+**What it knows, and from where.** When an episode opens, the page fetches
+`/playback/v<n>/<episode>/…/play`. `page.js` wraps the page's `fetch` before
+the player starts, passes every call on unchanged and returns the page its
+own answer; for this one address it also reads a copy. `playback.js` lists
+the fields used. Which of the listed videos is on screen comes from the
+address of the manifest the player opened, which the browser itself reports
+(`PerformanceObserver`, type `resource`). The page's address says which
+episode counts, since players load the next one ahead of time.
+
+**When captions are added.** Only if the video on screen has subtitles
+burned in, in the language of the audio, and the answer lists captions in
+that language. If the manifest wasn't recognised after 5 s, the script
+assumes so, but draws nothing while the player shows captions of its own.
+If the "signs" file turns out to have most of the spoken lines in it, as on
+some older dubs, nothing is added. The menu's *This episode* entry always
+says which of these it is.
+
+**Time.** A video can start with an opener that isn't part of the episode.
+Caption times count from the start of the `main` part, so that is
+subtracted from the video's time. A video much shorter than the captions is
+an ad and gets none.
+
+**Place.** Captions sit 7% above the bottom edge. If a sign is there at any
+moment of a caption's time, the caption goes just above it, or to the top
+if that would be halfway up the picture. It's decided per caption, before it
+is shown, so text never jumps. Sizes of signs are estimates from font size
+and number of characters.
+
+**Network.** The two files are downloaded with the page's own `fetch`, as
+the player would; if the browser refuses, with `GM_xmlhttpRequest`, without
+cookies and only from `crunchyroll.com` and `crunchyrollcdn.com`
+(`@connect`). The player's requests are never repeated, and the sign-in
+details in them are not read.
+
+**Beside the page.** If a page's policy keeps extensions' scripts out,
+Firefox managers run them beside the page, with separate built-in objects.
+The page can't use functions or objects from there; giving it one would
+break its requests. `page.js` therefore checks which it is by comparing
+`Object`, and hands functions over with `exportFunction`. The end-to-end
+tests cover both, and check that the page's own requests are unharmed.
+
+**Off means off.** Switched off, `fetch` isn't touched. Switching on takes a
+reload, since the player has asked by then.
+
+Settings, GM storage key `settings`:
+`{"version": 1, "enabled": true, "size": "normal"}`.
+
 ## Adding or fixing a site
 
 See [docs/SITES.md](../SITES.md).
@@ -243,5 +320,9 @@ See [docs/SITES.md](../SITES.md).
   hostnames (request interception). In Chrome the menu is driven through
   Tampermonkey's own popup. A lighter suite runs the built script in plain
   Chrome and Firefox with a `GM_*` stand-in.
-* `npm run lint`: syntax, the metadata block, and the checkable rules in
-  AGENTS.md (no extension APIs, no network, a header comment per file).
+* For Saltum Captions the same: readers, placement and playback logic; the
+  built script on a simulated player and clock; and in the three real
+  setups, on a page that lets scripts in and one that doesn't.
+* `npm run lint`: syntax, the metadata blocks, and the checkable rules in
+  AGENTS.md (no extension APIs, no network outside `captions/page.js`, a
+  header comment per file).

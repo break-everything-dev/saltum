@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { userscriptSource, USERSCRIPT_JS } from '../../scripts/build.mjs';
+import { userscriptSource, SCRIPTS } from '../../scripts/build.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, SRC } from './helpers.mjs';
@@ -41,7 +41,7 @@ function run(url, stored = {}, tweak = () => {}) {
 }
 
 test('bundle lists only existing files, has metadata and leaks nothing', () => {
-  for (const f of USERSCRIPT_JS) assert.ok(existsSync(join(SRC, f)), f);
+  for (const f of SCRIPTS[0].sources) assert.ok(existsSync(join(SRC, f)), f);
   const src = userscriptSource();
   assert.match(src, /^\/\/ ==UserScript==/);
   assert.match(src, /@match\s+\*:\/\/\*\.netflix\.com\/\*/);
@@ -215,10 +215,12 @@ test('the menu still works in a manager that does not take options', () => {
   assert.ok(win);
 });
 
-test('the built file carries the licence and says it is not affiliated', () => {
-  const src = userscriptSource();
-  const plain = src.replace(/^ \* ?/gm, '');
-  assert.ok(plain.includes(readFileSync(join(ROOT, 'LICENSE'), 'utf8').trim()), 'the whole MIT notice');
-  assert.match(src, /Not affiliated with any streaming service/);
-  assert.ok(src.indexOf('==/UserScript==') < src.indexOf('MIT License'), 'after the metadata block, which must come first');
+test('every built file carries the licence and says it is not affiliated', () => {
+  for (const script of SCRIPTS) {
+    const src = userscriptSource(script);
+    const plain = src.replace(/^ \* ?/gm, '');
+    assert.ok(plain.includes(readFileSync(join(ROOT, 'LICENSE'), 'utf8').trim()), 'the whole MIT notice');
+    assert.match(src, /Not affiliated with any streaming service/);
+    assert.ok(src.indexOf('==/UserScript==') < src.indexOf('MIT License'), 'after the metadata block, which must come first');
+  }
 });

@@ -1,0 +1,30 @@
+name: Saltum Captions
+description: Captions are missing, late, or in the wrong place on Crunchyroll.
+labels: [site]
+body:
+  - type: input
+    id: episode
+    attributes:
+      label: Show, episode and dub language
+      placeholder: Some Show, episode 3, English dub
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What the script says
+      description: On the episode's page, open the userscript manager's menu, click "This episode" under Saltum Captions, and copy the text.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and roughly at which time in the episode
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, userscript manager and script version
+      placeholder: Firefox 147, Violentmonkey 2.x, Saltum Captions 1.1.0

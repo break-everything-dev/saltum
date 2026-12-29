@@ -1,7 +1,7 @@
 /*
  * Browsers for the end-to-end tests: Chrome for Testing (or Chromium) and
  * Firefox, plus Firefox with a real userscript manager (Violentmonkey or
- * Tampermonkey) that installs dist/saltum.user.js the way a user would.
+ * Tampermonkey) that installs a script from dist/ the way a user would.
  *
  * Paths can be overridden with CHROME_PATH / FIREFOX_PATH. Managers are
  * looked for in .cache/managers/<name>.xpi (see CONTRIBUTING.md).
@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { ROOT } from '../unit/helpers.mjs';
 
-export const USERSCRIPT = join(ROOT, 'dist', 'saltum.user.js');
 
 function newestIn(base, ...rest) {
   if (!existsSync(base)) return null;
@@ -67,8 +66,8 @@ export function launchPlain(kind) {
 }
 
 /** Serve the built userscript from a local server; managers download it themselves. */
-async function serveUserscript() {
-  const source = readFileSync(USERSCRIPT, 'utf8');
+async function serveUserscript(file) {
+  const source = readFileSync(join(ROOT, 'dist', file), 'utf8');
   const server = http
     .createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
@@ -76,7 +75,7 @@ async function serveUserscript() {
     })
     .listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
-  return { server, url: `http://127.0.0.1:${server.address().port}/saltum.user.js` };
+  return { server, url: `http://127.0.0.1:${server.address().port}/${file}` };
 }
 
 const INSTALL_BUTTON = /^install$/i;
@@ -96,17 +95,36 @@ async function pressInstall(page) {
 }
 
 /**
- * A browser with a userscript manager, and Saltum installed through the
- * manager's own install page, as a user would: open the .user.js address,
- * press Install. `name` is a key of MANAGERS.
+ * Open the script's address until the manager answers with its install page.
+ * A manager that has only just started may not notice the first time, and
+ * the browser then shows the script as text.
  */
-export async function launchWithManager(name) {
-  if (name === 'tampermonkey-chrome') return launchChromeWithTampermonkey();
+async function openInstallPage(browser, url, isInstallPage) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const opener = await browser.newPage();
+    // The manager takes over this navigation, which then never finishes.
+    await opener.goto(url, { timeout: 8000 }).catch(() => {});
+    for (let i = 0; i < 20; i++) {
+      for (const page of await browser.pages()) if (await isInstallPage(page)) return { opener, installPage: page };
+      await sleep(250);
+    }
+    await opener.close().catch(() => {});
+  }
+  throw new Error('the install page did not open');
+}
+
+/**
+ * A browser with a userscript manager, and a script from dist/ installed
+ * through the manager's own install page, as a user would: open the .user.js
+ * address, press Install. `name` is a key of MANAGERS.
+ */
+export async function launchWithManager(name, file = 'saltum.user.js') {
+  if (name === 'tampermonkey-chrome') return launchChromeWithTampermonkey(file);
   const manager = MANAGERS[name];
   const uuid = '7a1700aa-0000-4000-8000-0000000000aa';
   // The manager downloads the script itself, from its background page, so
   // it has to come from a real (local) server, not request interception.
-  const { server, url } = await serveUserscript();
+  const { server, url } = await serveUserscript(file);
 
   const browser = await puppeteer.launch({
     browser: 'firefox',
@@ -127,20 +145,10 @@ export async function launchWithManager(name) {
   try {
     await browser.installExtension(manager.file);
     await sleep(1500);
-    const opener = await browser.newPage();
-    // The manager takes over this navigation and opens its install page.
-    await opener.goto(url, { timeout: 8000 }).catch(() => {});
     const base = `moz-extension://${uuid}/`;
     const hrefOf = (page) =>
       Promise.race([page.evaluate(() => location.href).catch(() => ''), sleep(2000).then(() => '')]);
-    let installPage = null;
-    for (let i = 0; i < 60 && !installPage; i++) {
-      for (const page of await browser.pages()) {
-        if ((await hrefOf(page)).startsWith(base)) installPage = page;
-      }
-      if (!installPage) await sleep(250);
-    }
-    if (!installPage) throw new Error(`${name}: install page did not open`);
+    const { opener, installPage } = await openInstallPage(browser, url, async (page) => (await hrefOf(page)).startsWith(base));
     await pressInstall(installPage);
     await opener.close().catch(() => {});
     return { browser, close, url };
@@ -155,8 +163,8 @@ export async function launchWithManager(name) {
  * userscripts after the "Allow User Scripts" switch on the extension's
  * details page is on, so the test turns it on there, as a user must.
  */
-async function launchChromeWithTampermonkey() {
-  const { server, url } = await serveUserscript();
+async function launchChromeWithTampermonkey(file) {
+  const { server, url } = await serveUserscript(file);
   const browser = await puppeteer.launch({
     executablePath: AVAILABLE.chrome,
     headless: true,
@@ -188,15 +196,8 @@ async function launchChromeWithTampermonkey() {
     });
     await sleep(1500);
     await settingsPage.close();
-    const opener = await browser.newPage();
-    await opener.goto(url, { timeout: 8000 }).catch(() => {});
-    let ask = null;
-    for (let i = 0; i < 60 && !ask; i++) {
-      ask = (await browser.pages()).find((p) => p.url().startsWith(`chrome-extension://${id}/ask.html`));
-      if (!ask) await sleep(250);
-    }
-    if (!ask) throw new Error('tampermonkey (chrome): install page did not open');
-    await pressInstall(ask);
+    const { installPage } = await openInstallPage(browser, url, (page) => page.url().startsWith(`chrome-extension://${id}/ask.html`));
+    await pressInstall(installPage);
     return { browser, close, url };
   } catch (e) {
     await close();

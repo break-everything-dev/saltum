@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /*
- * Build the userscript.
+ * Build the userscripts.
  *
  *   node scripts/build.mjs   -> dist/saltum.user.js
+ *                               dist/saltum-captions.user.js
  *
- * The metadata block comes from package.json and the site table; the body
- * is the files in USERSCRIPT_JS, in order, inside a function that gives
- * them a private `globalThis` so nothing is added to the page.
+ * SCRIPTS lists them. For each, the metadata block comes from its entry and
+ * package.json (one version for all); the body is its files, in order,
+ * inside a function that gives them a private `globalThis` so nothing is
+ * added to the page.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -19,25 +21,54 @@ const DIST = join(ROOT, 'dist');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const REPO = 'https://github.com/break-everything-dev/saltum';
 
-// Bundled, in this order, into dist/saltum.user.js.
-export const USERSCRIPT_JS = [
-  'core/namespace.js',
-  'core/settings.js',
-  'core/sites.js',
-  'core/patterns.js',
-  'core/engine.js',
-  'core/toast.js',
-  'userscript/shadow.js',
-  'userscript/main.js',
-];
-
-export const GRANTS = [
+const STORAGE_AND_MENU = [
   'GM_getValue',
   'GM_setValue',
   'GM_registerMenuCommand',
   'GM_unregisterMenuCommand',
   'GM_addValueChangeListener',
-  'unsafeWindow',
+];
+
+export const SCRIPTS = [
+  {
+    file: 'saltum.user.js',
+    name: 'Saltum',
+    description: 'Hands-free Skip Intro, Skip Recap and Skip Credits on streaming sites.',
+    sources: [
+      'core/namespace.js',
+      'core/settings.js',
+      'core/sites.js',
+      'core/patterns.js',
+      'core/engine.js',
+      'core/toast.js',
+      'userscript/shadow.js',
+      'userscript/main.js',
+    ],
+    matches: () => [...loadSites().allMatches()],
+    grants: [...STORAGE_AND_MENU, 'unsafeWindow'],
+  },
+  {
+    file: 'saltum-captions.user.js',
+    name: 'Saltum Captions',
+    description: 'On dubs, shows the captions of the spoken lines together with the translated signs.',
+    sources: [
+      'core/namespace.js',
+      'captions/vtt.js',
+      'captions/signs.js',
+      'captions/playback.js',
+      'captions/page.js',
+      'captions/overlay.js',
+      'captions/main.js',
+    ],
+    matches: () => ['*://www.crunchyroll.com/*'],
+    grants: [...STORAGE_AND_MENU, 'GM_xmlhttpRequest', 'unsafeWindow'],
+    more: [
+      // The only hosts GM_xmlhttpRequest may reach.
+      ['connect', 'crunchyroll.com'],
+      ['connect', 'crunchyrollcdn.com'],
+      ['noframes', ''],
+    ],
+  },
 ];
 
 /** Load the site table from the source, so @match can't drift from it. */
@@ -49,34 +80,34 @@ export function loadSites() {
   return ctx.Saltum.sites;
 }
 
-export function metadata() {
-  const sites = loadSites();
+export function metadata(script = SCRIPTS[0]) {
   const icon = readFileSync(join(ROOT, 'assets', 'icon-64.png')).toString('base64');
   return [
-    ['name', 'Saltum'],
+    ['name', script.name],
     ['namespace', REPO],
     ['version', pkg.version],
-    ['description', 'Hands-free Skip Intro, Skip Recap and Skip Credits on streaming sites.'],
+    ['description', script.description],
     ['author', 'Saltum contributors'],
     ['license', 'MIT'],
     ['icon', `data:image/png;base64,${icon}`],
     ['homepageURL', REPO],
     ['supportURL', `${REPO}/issues`],
-    ['downloadURL', `${REPO}/releases/latest/download/saltum.user.js`],
-    ['updateURL', `${REPO}/releases/latest/download/saltum.user.js`],
-    ...[...sites.allMatches()].map((m) => ['match', m]),
-    ...GRANTS.map((g) => ['grant', g]),
-    // Early, so shadow.js can act before players build their UI; the engine
-    // itself waits for the document.
+    ['downloadURL', `${REPO}/releases/latest/download/${script.file}`],
+    ['updateURL', `${REPO}/releases/latest/download/${script.file}`],
+    ...script.matches().map((m) => ['match', m]),
+    ...script.grants.map((g) => ['grant', g]),
+    ...(script.more || []),
+    // Early: shadow.js and page.js have to act before players start up. The
+    // rest waits for the document.
     ['run-at', 'document-start'],
   ];
 }
 
 /** The licence travels with the file, since the file is all people get. */
-function notice() {
+function notice(script) {
   const licence = readFileSync(join(ROOT, 'LICENSE'), 'utf8').trim().split('\n');
   return [
-    `Saltum ${pkg.version}. Built from ${REPO}; edit the sources there, not this file.`,
+    `${script.name} ${pkg.version}. Built from ${REPO}; edit the sources there, not this file.`,
     '',
     'Not affiliated with any streaming service or userscript manager; their',
     'names are used only to say what Saltum works with.',
@@ -87,16 +118,16 @@ function notice() {
     .join('\n');
 }
 
-/** The whole userscript as a string. */
-export function userscriptSource() {
-  const meta = metadata();
+/** A whole userscript as a string. */
+export function userscriptSource(script = SCRIPTS[0]) {
+  const meta = metadata(script);
   const width = Math.max(...meta.map(([k]) => k.length)) + 2;
-  const header = ['// ==UserScript==', ...meta.map(([k, v]) => `// @${k.padEnd(width)}${v}`), '// ==/UserScript=='].join('\n');
-  const body = USERSCRIPT_JS.map((f) => `// ---- ${f} ----\n${readFileSync(join(SRC, f), 'utf8').trim()}\n`).join('\n');
+  const header = ['// ==UserScript==', ...meta.map(([k, v]) => `// @${k.padEnd(width)}${v}`.trimEnd()), '// ==/UserScript=='].join('\n');
+  const body = script.sources.map((f) => `// ---- ${f} ----\n${readFileSync(join(SRC, f), 'utf8').trim()}\n`).join('\n');
   return `${header}
 
 /*
-${notice()}
+${notice(script)}
  */
 (function () {
   'use strict';
@@ -109,13 +140,16 @@ ${body}
 `;
 }
 
+/** Write every script to dist/ and return the files. */
 export function build() {
   mkdirSync(DIST, { recursive: true });
-  const file = join(DIST, 'saltum.user.js');
-  writeFileSync(file, userscriptSource());
-  return file;
+  return SCRIPTS.map((script) => {
+    const file = join(DIST, script.file);
+    writeFileSync(file, userscriptSource(script));
+    return file;
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(build().replace(ROOT + '/', ''));
+  for (const file of build()) console.log(file.replace(ROOT + '/', ''));
 }

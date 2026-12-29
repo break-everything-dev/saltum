@@ -35,15 +35,23 @@ Brave, Opera and the rest.
   or accounts. Settings stay in your userscript manager, which also fetches
   updates ([details](#privacy)).
 
+## The scripts
+
+| Script | What it does | Install |
+|---|---|---|
+| **Saltum** | presses Skip Intro, Skip Recap and Skip Credits, on [many sites](#supported-sites) | [saltum.user.js](https://github.com/break-everything-dev/saltum/releases/latest/download/saltum.user.js) |
+| **Saltum Captions** | on Crunchyroll dubs, shows the spoken lines *and* the translated signs ([below](#saltum-captions)) | [saltum-captions.user.js](https://github.com/break-everything-dev/saltum/releases/latest/download/saltum-captions.user.js) |
+
+They are separate and don't need each other; install what you want.
+
 ## Install
 
 1. Install a userscript manager:
    [Violentmonkey](https://violentmonkey.github.io/get-it/) (open source) or
    [Tampermonkey](https://www.tampermonkey.net/), from your browser's
    add-on store.
-2. Open
-   **[saltum.user.js](https://github.com/break-everything-dev/saltum/releases/latest/download/saltum.user.js)**.
-   The manager shows an install page; press **Install**.
+2. Open the script's link in the table above. The manager shows an install
+   page; press **Install**.
 3. **Chrome, Edge and other Chromium browsers only:** the manager needs
    permission to run userscripts. Open `chrome://extensions` (Edge:
    `edge://extensions`), choose **Details** under the manager, and switch on
@@ -146,54 +154,95 @@ manager's dashboard, open Saltum, and add the address under its settings:
 Reload the player's tab. On your own sites Saltum reads button labels, so
 any player that shows a real Skip Intro / Skip Credits button works.
 
+## Saltum Captions
+
+On a dub, Crunchyroll offers two kinds of subtitles in the dub's language.
+**English** has only the translations of signs and other writing on screen;
+**English [CC]** has only what is said. The player shows one or the other.
+This script gives you both: Crunchyroll's own picture with the translated
+signs, and the [CC] lines on top.
+
+![A shop sign with its translation, and a caption placed above another translated sign](docs/images/captions.jpg)
+
+**To use it,** choose **English**, *not* English [CC], under Subtitles/CC in
+the player. The captions appear by themselves. If the player keeps starting
+with [CC], switch off *Prefer Closed Captions* in your Crunchyroll
+preferences.
+
+* When a translated sign is where the caption would be, the caption moves
+  above it.
+* It works the same for other dubs that have both kinds, such as German.
+* If an episode has no [CC] track, or its subtitles already include the
+  spoken lines (as with Japanese audio), nothing is added.
+* It only shows text that Crunchyroll already offers for the episode you're
+  watching with your own account. Saltum has no connection with Crunchyroll.
+
+In the manager's menu, on Crunchyroll:
+
+| Entry | What it does |
+|---|---|
+| ✅ Add captions to the translated signs | on or off; reload the page after switching it on |
+| 🔠 Text size | small, normal or large |
+| ℹ️ This episode | whether captions were added, and if not, why; click for details to put in a report |
+
 ## Privacy
 
-Saltum runs only on the sites in the table above (for Amazon, on all the
+Nothing here collects anything or sends anything to anyone but the site
+you're watching. What each script does:
+
+**Saltum** runs only on the sites in the table above (for Amazon, on all the
 pages described there) and the ones you add, and only looks for skip buttons
-there. Its own code makes no network requests, collects nothing and sends
-nothing anywhere. It keeps your settings and its counters in the userscript
-manager's storage.
+there. Its own code makes no network requests.
 
-Two things around it do use the network or have access of their own:
+**Saltum Captions** runs only on www.crunchyroll.com. It reads the answer the
+player gets when it asks Crunchyroll how to play an episode, which lists the
+subtitle files, and downloads two of those from Crunchyroll's own servers:
+the captions, and the signs (to keep clear of them). It requests nothing
+else and doesn't read your sign-in details.
 
-* **Updates.** Your userscript manager downloads `saltum.user.js` from
-  GitHub from time to time to see if there's a new version, and installs it
-  if there is. That's the only network traffic connected with Saltum. GitHub
-  sees it like any other download. To switch it off, open Saltum in the
-  manager's dashboard, go to its *Settings* tab, and untick *Check for
+Settings, and Saltum's counters, are kept in the userscript manager's
+storage.
+
+Two things around them do use the network or have access of their own:
+
+* **Updates.** Your userscript manager downloads each script from GitHub
+  from time to time to see if there's a new version, and installs it if
+  there is. GitHub sees it like any other download. To switch it off, open
+  the script in the manager's dashboard, go to its *Settings* tab, and untick *Check for
   updates* (Tampermonkey) or *Allow update* (Violentmonkey).
 * **The userscript manager** is separate software by other people, and as a
-  browser extension it can read and change every page you open. Saltum can't
-  run without one and has no say in what it does; it has its own permissions
+  browser extension it can read and change every page you open. The scripts
+  can't run without one and have no say in what it does; it has its own permissions
   and privacy policy, so pick one you trust.
 
 ### Permissions
 
-What the script asks the manager for, and why:
+What the scripts ask the manager for, and why:
 
 | Permission | Why |
 |---|---|
-| The listed sites (`@match`) | to be loaded there, and nowhere else |
-| `GM_getValue`, `GM_setValue` | remember your settings and the counters |
+| The sites (`@match`) | to be loaded there, and nowhere else |
+| `GM_getValue`, `GM_setValue` | remember your settings (and Saltum's counters) |
 | `GM_addValueChangeListener` | apply a changed setting in every open tab |
 | `GM_registerMenuCommand`, `GM_unregisterMenuCommand` | the switches in the manager's menu |
-| `unsafeWindow` | reach the page's own JavaScript; used only on Apple TV+, for the step described above |
-| Run at `document-start` | same reason: on Apple TV+ it has to happen before the player is built. Everywhere else Saltum waits for the page to be there first |
+| `unsafeWindow` | reach the page's own JavaScript. Saltum: only on Apple TV+, for the step described above. Saltum Captions: to read the player's answer |
+| Run at `document-start` | both of those have to happen before the player starts. Everywhere else Saltum waits for the page to be there first |
+| `GM_xmlhttpRequest`, with `@connect` for Crunchyroll's two domains | Saltum Captions only: download those subtitle files when the browser doesn't let the page do it |
 
-The source is all here: about nineteen hundred lines of plain JavaScript
-with no dependencies.
+The source is all here: plain JavaScript with no dependencies, about
+nineteen hundred lines for Saltum and nine hundred for Saltum Captions.
 
 ## Uninstall
 
-Everything Saltum has is inside your browser; it writes nothing anywhere
-else on your computer.
+Everything these scripts have is inside your browser; they write nothing
+anywhere else on your computer.
 
-1. **Remove the script** in the manager's dashboard. This also removes your
-   Saltum settings, its counters and any addresses you added for your own
-   servers, but not straight away: unless you've changed it, the manager
-   keeps a removed script with its data for 7 days, in case you change your
-   mind (Tampermonkey: *Trash*; Violentmonkey: *Recycle Bin*). Delete it
-   there too to get rid of everything now.
+1. **Remove the script** (or both) in the manager's dashboard. This also
+   removes your settings, Saltum's counters and any addresses you added for
+   your own servers, but not straight away: unless you've changed it, the
+   manager keeps a removed script with its data for 7 days, in case you
+   change your mind (Tampermonkey: *Trash*; Violentmonkey: *Recycle Bin*).
+   Delete it there too to get rid of everything now.
 2. **Undo the browser setting,** if you no longer use other userscripts and
    the install steps had you change it. *Allow User Scripts* belongs to the
    manager: switch it off in the manager's **Details** on
@@ -238,3 +287,11 @@ Many of the player selectors in the site table were looked up in the
 open-source extension
 [Streaming enhanced](https://github.com/Dreamlinerm/Netflix-Prime-Auto-Skip)
 (GPL-3.0). Nothing else from that project is used here.
+
+Saltum Captions was written from scratch, but others worked out how
+Crunchyroll's player lists its subtitles first:
+[crunchyroll-dual-subs](https://github.com/AndyNoob/crunchyroll-dual-subs),
+[crunchyroll-sub-fixer](https://github.com/NickSmet/crunchyroll-sub-fixer),
+[crunchyroll-bilingual-subtitles](https://github.com/SaifLeft/crunchyroll-bilingual-subtitles)
+and [CrOptix](https://github.com/stratumadev/croptix). If you'd rather have
+an extension, or more to adjust, look there.

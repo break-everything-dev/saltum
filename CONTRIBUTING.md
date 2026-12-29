@@ -37,6 +37,9 @@ The end-to-end suites:
   real hostnames through request interception; nothing goes to the real
   sites. In Chrome it also drives Saltum's menu through Tampermonkey's
   popup.
+* `test/e2e/captions.test.mjs` does the same with
+  `dist/saltum-captions.user.js`, in the same three setups, on a stand-in
+  for Crunchyroll's player that plays a minute of silence.
 * `test/e2e/userscript.test.mjs` runs the built script in plain Chrome and
   Firefox with a stand-in for `GM_*`: quick, no managers needed.
 
@@ -47,7 +50,7 @@ for Testing.
 
 ## Trying your build
 
-`npm run build` writes `dist/saltum.user.js`. In your manager's dashboard,
+`npm run build` writes the scripts to `dist/`. In your manager's dashboard,
 create a new script and paste it in, or serve the folder
 (`npx http-server dist`) and open the file's address to get the install
 page.
@@ -69,12 +72,12 @@ page.
    section for it to `CHANGELOG.md`, on `main`.
 2. On GitHub: **Actions** → **Release** → **Run workflow**, on `main`.
 
-The workflow runs the whole test suite. If it passes, a separate job builds
-`saltum.user.js` from a fresh checkout, attaches it to a *draft* release
-tagged `vX.Y.Z` with that CHANGELOG section as its notes, checks the attached
-file, and publishes. If anything fails, nothing is published and the previous
+All scripts share that version. The workflow runs the whole test suite. If it
+passes, a separate job builds them from a fresh checkout, attaches them to a
+*draft* release tagged `vX.Y.Z` with that CHANGELOG section as its notes,
+checks the attached files, and publishes. If anything fails, nothing is published and the previous
 release stays the latest; fix it and run the workflow again.
 
 Please don't publish a release by hand from the Releases page: installed
-copies update from `releases/latest/download/saltum.user.js`, which fails for
-everybody while the latest release has no file attached.
+copies update from `releases/latest/download/<name>.user.js`, which fails for
+everybody while the latest release has no files attached.

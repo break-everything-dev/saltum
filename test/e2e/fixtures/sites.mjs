@@ -106,14 +106,18 @@ export const FIXTURES = {
   'https://www.example.org/video': page('Not a supported site', videoArea),
 };
 
-/** Serve FIXTURES; everything else gets an empty 404 (no real network). */
-export async function serveFixtures(page) {
+/**
+ * Serve FIXTURES; everything else gets an empty 404 (no real network).
+ * `more(url)` can answer other addresses, with an object for respond().
+ */
+export async function serveFixtures(page, more = () => null) {
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     if (req.isInterceptResolutionHandled && req.isInterceptResolutionHandled()) return;
     const url = req.url().split('#')[0];
     const body = FIXTURES[url];
     if (body) req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body });
+    else if (more(url)) req.respond({ status: 200, ...more(url) });
     else if (/^(chrome-extension|moz-extension|data|about|blob):/.test(url)) req.continue();
     else req.respond({ status: 404, contentType: 'text/plain', body: 'not found' });
   });

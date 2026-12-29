@@ -2,15 +2,19 @@
 /*
  * Lint: syntax-check every script, check the built userscripts (they parse,
  * their metadata blocks are well formed) and the rules in AGENTS.md that a
- * machine can check: no extension APIs or network calls in src/, every
- * source file starts with a comment saying what it's for, and workflows use
- * actions pinned to a commit.
+ * machine can check: no extension APIs in src/, no network calls outside
+ * the one file that has a reason for them, every source file starts with a
+ * comment saying what it's for, and workflows use actions pinned to a
+ * commit.
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from './build.mjs';
+
+// Loads the caption files the player lists; see docs/dev/DESIGN.md.
+const MAY_USE_NETWORK = ['src/captions/page.js'];
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const problems = [];
@@ -41,7 +45,7 @@ for (const file of walk(join(ROOT, 'src'))) {
   if (!text.startsWith('/*')) problems.push(`${rel}: should start with a comment saying what it is for`);
   const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   if (/\b(chrome|browser)\.(runtime|storage|tabs|scripting|permissions)\b/.test(code)) problems.push(`${rel}: uses extension APIs`);
-  if (/\b(fetch|XMLHttpRequest|GM_xmlhttpRequest|WebSocket|sendBeacon)\b/.test(code)) problems.push(`${rel}: makes network requests`);
+  if (!MAY_USE_NETWORK.includes(rel) && /\b(fetch|XMLHttpRequest|GM_xmlhttpRequest|WebSocket|sendBeacon)\b/.test(code)) problems.push(`${rel}: makes network requests`);
   if (/\beval\s*\(|new Function\s*\(/.test(code)) problems.push(`${rel}: evaluates code`);
 }
 

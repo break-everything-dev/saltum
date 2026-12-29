@@ -2,7 +2,8 @@
 /*
  * Build the userscripts.
  *
- *   node scripts/build.mjs   -> dist/*.user.js
+ *   node scripts/build.mjs   -> dist/saltum.user.js
+ *                               dist/saltum-captions.user.js
  *
  * SCRIPTS lists them. For each, the metadata block comes from its entry and
  * package.json (one version for all); the body is its files, in order,
@@ -45,6 +46,28 @@ export const SCRIPTS = [
     ],
     matches: () => [...loadSites().allMatches()],
     grants: [...STORAGE_AND_MENU, 'unsafeWindow'],
+  },
+  {
+    file: 'saltum-captions.user.js',
+    name: 'Saltum Captions',
+    description: 'On dubs, shows the captions of the spoken lines together with the translated signs.',
+    sources: [
+      'core/namespace.js',
+      'captions/vtt.js',
+      'captions/signs.js',
+      'captions/playback.js',
+      'captions/page.js',
+      'captions/overlay.js',
+      'captions/main.js',
+    ],
+    matches: () => ['*://www.crunchyroll.com/*'],
+    grants: [...STORAGE_AND_MENU, 'GM_xmlhttpRequest', 'unsafeWindow'],
+    more: [
+      // The only hosts GM_xmlhttpRequest may reach.
+      ['connect', 'crunchyroll.com'],
+      ['connect', 'crunchyrollcdn.com'],
+      ['noframes', ''],
+    ],
   },
 ];
 
